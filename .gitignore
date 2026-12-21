@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Generated files
+public/app.js
+dist/
+build/
+coverage/
+
+# Backups
+backup-v1/
+frontend-backup/
+TwiggyBackup*/
+*-backup.mjs
+*-backup.js
+*.bak
+original.mjs
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Archives
+*.zip
