@@ -1,0 +1,97 @@
+import {DatabaseSync} from 'node:sqlite'
+import {randomUUID} from 'node:crypto'
+import {readFileSync} from 'node:fs'
+export const db=new DatabaseSync(process.env.DB_PATH||'twiggy.db')
+db.exec('CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,password TEXT,state TEXT);CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)')
+const load=name=>JSON.parse(readFileSync('data/twiggy_genie_v1/'+name+'.json'))
+export const restaurants=load('restaurants').map(({description,...r})=>r)
+const dishes=load('dishes'), byId=new Map(dishes.map(d=>[d.id,d]))
+export const cities=[...new Set(restaurants.map(r=>r.city))]
+export const allergies=[...new Set(dishes.flatMap(d=>d.allergens))]
+const rad=x=>x*Math.PI/180
+function eta(r,d,p){
+ const group=restaurants.filter(x=>x.city===p.city)
+ const coord=k=>p[k]??group.reduce((a,x)=>a+x[k],0)/group.length
+ const a=rad(coord('lat')), b=rad(r.lat)
+ const km=12742*Math.asin(Math.sqrt(Math.sin((a-b)/2)**2+Math.cos(a)*Math.cos(b)*Math.sin(rad(coord('lng')-r.lng)/2)**2))
+ return d.prep_minutes+Math.ceil(km*3)
+}
+function check(ok,msg){if(!ok)throw Error(msg)}
+export function state(uid){return JSON.parse(db.prepare('SELECT state FROM users WHERE id=?').get(uid).state)}
+export function save(uid,s){db.prepare('UPDATE users SET state=? WHERE id=?').run(JSON.stringify(s),uid)}
+const stages=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED']
+export function status(o){return o.cancelled?'CANCELLED':stages[Math.min(4,Math.floor((Date.now()-o.time)/15000))]}
+export function run(uid,name,x){
+ const s=state(uid),p=s.profile,now=Date.now()
+ const local=restaurants.filter(r=>r.city===p.city)
+ function item(d){
+ const r=local.find(r=>r.id===d.restaurant_id)
+ check(r?.is_open,'Restaurant closed or outside city')
+ const tags=new Set(d.allergens)
+ if(d.veg_type==='egg'||/\begg\b/i.test(d.name))tags.add('egg')
+ if(/prawn|shrimp|crab/i.test(d.name))tags.add('shellfish')
+ if(/peanut/i.test(d.name))tags.add('peanut')
+ if(/paneer|butter|cheese|milk|kulfi|lassi/i.test(d.name))tags.add('dairy')
+ check(!p.allergens.some(a=>tags.has(a)),'Allergen blocked')
+ check(p.diet==='nonveg'||(p.diet==='eggetarian'?d.veg_type!=='nonveg':d.veg_type==='veg'&&(p.diet!=='jain'||d.jain_friendly)),'Diet blocked')
+ return {...d,allergens:[...tags],restaurant:r.name,cuisine:r.cuisine,restaurant_rating:r.rating,eta:eta(r,d,p)}
+ }
+ function cart(){
+ const items=Object.entries(s.cart).map(([id,quantity])=>({...item(byId.get(id)),quantity}))
+ const total=items.reduce((a,d)=>a+d.quantity*d.price,0)
+ check(total<=p.budget,'Above profile budget. Choose a cheaper option.')
+ check(total<=(s.cartLimit??Infinity),'Above requested budget')
+ return {items,total,eta:Math.max(0,...items.map(d=>d.eta))}
+ }
+ if(['search_restaurants','get_menu'].includes(name)){
+ const matches=[]
+ for(const d of dishes){
+ if(x.restaurant_id&&d.restaurant_id!==x.restaurant_id)continue
+ let m
+ try{m=item(d)}catch{continue}
+ if(m.price>Math.min(p.budget,x.max_price??Infinity)||m.eta>x.max_eta||m.restaurant_rating<x.min_rating||m.spice_level<x.min_spice||m.spice_level>x.max_spice||x.veg&&m.veg_type!=='veg'||x.jain&&!m.jain_friendly||x.exclude?.some(a=>m.allergens.includes(a.trim().toLowerCase().replace(/[ -]+/g,'_').replace(/s$/,'')))||!m.cuisine.toLowerCase().includes(x.cuisine?.toLowerCase()||'')||![m.name,m.cuisine].some(v=>v.toLowerCase().includes(x.query?.trim().toLowerCase()||'')) && m.restaurant.toLowerCase()!==x.query?.trim().toLowerCase())continue
+ matches.push(m)
+ }
+ const items=matches.sort((a,b)=>b.rating-a.rating||a.price-b.price).slice(0,name==='get_menu'?25:12)
+ return {items,restaurants:local.filter(r=>items.some(i=>i.restaurant_id===r.id)),estimated:p.lat==null}
+ }
+ if(name==='view_cart')return cart()
+ if(name==='add_to_cart'){
+ const q=x.quantity??1,id=x.dish_id
+ check(byId.has(id),'Unknown dish')
+ if(x.replace_id){
+ check(Object.hasOwn(s.cart,x.replace_id),'Replacement item is no longer in the cart')
+ delete s.cart[x.replace_id]
+ }
+ if(q){item(byId.get(id));s.cart[id]=q+(x.set?0:s.cart[id]||0)}
+ else delete s.cart[id]
+ // Retain the tightest explicit total until this basket is emptied.
+ if(!Object.keys(s.cart).length)delete s.cartLimit
+ else if(q){
+ check(s.cart[id]<=100,'Quantity limit exceeded')
+ s.cartLimit=Math.min(s.cartLimit??p.budget,x.max_total??p.budget)
+ }
+ const c=cart()
+ check(new Set(c.items.map(i=>i.restaurant_id)).size<=1,'Clear cart before switching restaurants')
+ check(c.total<=(x.max_total??Infinity),'Above requested budget')
+ s.preview=null;save(uid,s);return c
+ }
+ if(name==='preview_order'){
+ const c=cart();check(c.total,'Empty cart')
+ s.preview={confirmation_id:randomUUID(),expires:now+300000,total:c.total}
+ save(uid,s);return {...c,...s.preview,extra_required:c.total>2000}
+ }
+ if(name==='place_order'){
+ const c=cart(),v=s.preview
+ check(v&&v.confirmation_id===x.confirmation_id&&v.expires>now&&v.total===c.total,'Preview missing, changed or expired')
+ if(c.total>2000){
+ if(!v.asked){v.asked=true;save(uid,s);return {ask_again:true}}
+ check(x.confirm_again,'Confirm again above ₹2000')
+ }
+ s.orders.unshift({...c,order_id:randomUUID(),time:now});s.cart={};delete s.cartLimit;s.preview=null;save(uid,s)
+ }
+ const o=s.orders.find(o=>!x.order_id||o.order_id===x.order_id)
+ check(o,'No matching order')
+ if(name==='cancel_order'){check(['PLACED','ACCEPTED'].includes(status(o)),'Cancellation window closed');o.cancelled=true;save(uid,s)}
+ return {...o,status:status(o)}
+}
