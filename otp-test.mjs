@@ -30,11 +30,14 @@ try{
  return body
  }
  const p={email:'a@example.org',register:true,allergens:[],name:'Testing',phone:'9123456789',city:'Delhi',diet:'veg',budget:500,address:'Test lane'}
+ await post('auth/request',{register:false,email:p.email},404)
+ assert.equal(code,undefined)
  const {id}=await post('auth/request',p)
  assert(code)
  await post('auth/request',p,400)
  await post('auth/verify',{id,code})
  await post('auth/verify',{id,code},400)
+ await post('auth/request',p,409)
  await post('profile',{...p,budget:800})
  await post('auth/logout',{})
  await post('profile',p,401)

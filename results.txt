@@ -1,0 +1,22 @@
+
+> test
+> node check.mjs
+
+http://localhost:3219
+Safety assertions passed
+Failed 5 No matching safe dish found. Try another dish or budget.
+Failed 6 No matching safe dish found. Try another dish or budget.
+Failed 15 No matching safe dish found. Try another dish or budget.
+Failed 20 No matching safe dish found. Try another dish or budget.
+Failed 29 No matching safe dish found. Try another dish or budget.
+Failed 34 No matching safe dish found. Try another dish or budget.
+{
+  pass: 34,
+  cases: 40,
+  unique: 13,
+  bad: 0,
+  callsPerCase: 2.125,
+  msPerCase: 84.675,
+  tokens: 0,
+  cost: 'offline $0'
+}

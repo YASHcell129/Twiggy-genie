@@ -47,6 +47,9 @@ export function install(app,profile){
  const register=req.body.register===true
  const details=register?prefs.parse(req.body):null
  limit('ip'+req.ip,30,600000)
+ const existing=lookup(email)
+ if(!register&&!existing)return res.status(404).json({error:'Email not registered. Create your account first. No code was sent.'})
+ if(register&&existing)return res.status(409).json({error:'Account already exists. Sign in with your email.'})
  limit('mail'+email,5,3600000)
  limit('cool'+email,1,60000)
  const id=randomUUID(),code=String(randomInt(100000,1000000))

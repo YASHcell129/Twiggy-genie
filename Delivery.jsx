@@ -1,5 +1,6 @@
+import DeliveryMap from './DeliveryMap.jsx'
 import React,{useEffect,useState} from 'react'
-import {ReceiptText,Check,ChefHat,Bike,Home,MapPin,CookingPot,Search,Wallet,CreditCard,ShieldCheck,ArrowRight,RotateCcw} from 'lucide-react'
+import {Check,ReceiptText,ChefHat,Bike,Home,MapPin,CookingPot,Search,Wallet,CreditCard,ShieldCheck,ArrowRight,RotateCcw} from 'lucide-react'
 const steps=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED']
 const labels=['Order received','Kitchen confirmed','Preparing your meal','On the way','Delivered']
 const icons=[ReceiptText,ChefHat,CookingPot,Bike,Home]
@@ -14,18 +15,21 @@ export function Summary({basket}){
 }
 export function Tracker({order,offset=0}){
  const [now,set]=useState(Date.now())
- useEffect(()=>{const t=setInterval(()=>set(Date.now()),1000);return ()=>clearInterval(t)},[])
+ useEffect(()=>{
+ if(order.cancelled||Date.now()+offset-order.time>=60000)return
+ const t=setInterval(()=>{set(Date.now());if(Date.now()+offset-order.time>=60000)clearInterval(t)},500)
+ return ()=>clearInterval(t)
+ },[order.time,offset,order.cancelled])
  const elapsed=Math.max(0,(now+offset-order.time)/1000)
  const index=Math.min(4,Math.floor(elapsed/15))
  const Icon=icons[index]
  return <div className="tracker">
  <small>SIMULATED DELIVERY · #{order.order_id.slice(0,8).toUpperCase()}</small>
- {!order.cancelled?<><div className={'scene step'+index} key={index}>
- <Icon/>{index===2&&<span>〰</span>}{index===3&&<Home/>}{index===4&&<Check/>}</div>
- <div className="line"><h3>{labels[index]}</h3>{index<4&&<b>~{Math.ceil(order.eta*(60-elapsed)/60)} min</b>}</div>
+ {!order.cancelled?<><DeliveryMap {...{order,offset,index}}/>
+ <div className="line"><h3><Icon/> {labels[index]}</h3>{index<4&&<b>~{Math.ceil(order.eta*(60-elapsed)/60)} min</b>}</div>
  <div className="timeline">{steps.map((x,i)=><div title={labels[i]} className={index>=i?'done':''} key={x}/>)}</div>
  <p>{index<4?'Fast demo · '+Math.ceil(60-elapsed)+'s until delivery':'Enjoy your meal!'}</p>
- <div className="partner"><i><Bike/></i><div><b>{order.rider||'Genie rider'}</b><p>Simulated delivery partner</p></div></div></>:<h3>Cancelled</h3>}
+ <div className="partner"><i style={{animation:index===2?'simmer .7s infinite alternate':'none'}}><Icon/></i><div><b>{order.rider||'Genie rider'}</b><p>{index===2?"Heading to pickup":index===3?"Delivering your order":index===4?"Delivery complete":"Assigned rider"}</p></div></div></>:<h3>Cancelled</h3>}
  {order.destination&&<p><MapPin/> {order.destination}</p>}
  <Summary basket={order}/>
  <div className="line"><p>{order.method||'Demo order'} · {order.cancelled?'Cancelled':'Simulated'}</p><b>₹{order.total}</b></div>

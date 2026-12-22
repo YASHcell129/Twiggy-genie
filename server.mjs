@@ -1,3 +1,5 @@
+import {installGroup} from './group.mjs'
+import {installPicks} from './picks.mjs'
 import express from 'express'
 import {install,local} from './auth.mjs'
 import {z} from 'zod'
@@ -24,6 +26,9 @@ const schemas={
 }
 const profile=z.object({diet:z.enum(['veg','nonveg','jain','eggetarian']),city:z.enum(cities),budget:z.number().positive().default(500),allergens:z.array(str).default([]),address:t,lat:z.number().min(-90).max(90).optional(),lng:z.number().min(-180).max(180).optional()})
 install(app,profile)
+installPicks(app)
+installGroup(app)
+app.get('/shield',(req,res)=>res.json(run(req.uid,'shield',{})))
 app.get('/active-orders',(req,res)=>{
  const active=state(req.uid).orders.map(o=>({...o,status:status(o)})).filter(o=>!['CANCELLED','DELIVERED'].includes(o.status))
  res.json({active,now:Date.now()})

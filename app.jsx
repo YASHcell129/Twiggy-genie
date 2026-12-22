@@ -1,3 +1,5 @@
+import {VoiceSwitch,playVoice,speakResult} from './Atmosphere.jsx'
+import Studio,{Dock,studioNames} from './Studio.jsx'
 import {Orders,Tracker,Thinking,Gateway,Summary} from './Delivery.jsx'
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -44,6 +46,7 @@ function formData(form){
  return {...Object.fromEntries(f),changeCartLimit:f.has("changeCartLimit"),budget:Number(f.get('budget')),allergens:f.getAll('allergens')}
 }
 function Auth({opts,act,error,busy,refresh}){
+ const [email,setEmail]=useState('')
  const [reg,setReg]=useState(false),[req,setReq]=useState(),[left,tick]=useState(0)
  useEffect(()=>{if(left){const t=setTimeout(()=>tick(left-1),1000);return ()=>clearTimeout(t)}},[left])
  const send=data=>act(async()=>{
@@ -66,7 +69,7 @@ function Auth({opts,act,error,busy,refresh}){
  <input autoFocus aria-label="Code" className="code" name="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} placeholder="000000"/>
  <button type="button" disabled={busy||left>0} onClick={()=>send(req.data)}>Resend {left?'in '+left+'s':''}</button></>:<>
  <p>Verify your email with a one-time code.</p>
- <label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com"/></label>
+ <label>Email address<input name="email" value={email} onChange={e=>setEmail(e.target.value)} type="email" required autoComplete="email" placeholder="you@example.com"/></label>
  {reg&&<Fields opts={opts}/>}</>}
  {error&&<p role="alert">{error}</p>}
  <button disabled={busy} className="primary">{busy?'Please wait…':req?'Verify and continue':'Send code'}<ArrowRight/></button>
@@ -78,6 +81,27 @@ function App(){
  const [history,H]=useState([]),[text,T]=useState(''),[partial,P]=useState(''),[live,R]=useState([])
  const [method,select]=useState('Demo UPI'),[pending,Q]=useState(''),[tab,sort]=useState('Recommended')
  const [panel,S]=useState(''),[listening,V]=useState(false)
+ const [speak,W]=useState(false),[lang,A]=useState(navigator.language.startsWith('hi')?'hi-IN':'en-IN')
+ useEffect(()=>{
+ if(!user)return
+ const url=new URL(location.href),key=url.searchParams.get('party')
+ if(!key)return
+ sessionStorage.setItem('twiggy.party',key)
+ url.searchParams.delete('party')
+ window.history.replaceState(null,'',url)
+ if(performance.getEntriesByType('navigation')[0]?.type!=='reload')S('party')
+ },[user])
+ const voiceEnabled=useRef(false)
+ useEffect(()=>{window.speechSynthesis?.getVoices?.()},[])
+ function toggleVoice(){
+ window.speechSynthesis?.cancel()
+ voiceEnabled.current=!speak
+ W(!speak)
+ }
+ function read(msg,locale=lang){
+ if(!voiceEnabled.current)return
+ try{playVoice(msg,locale)}catch{E('Audio unavailable. Your reply is shown below.')}
+ }
  const dialog=useRef(),end=useRef(),cart=useRef()
  async function refresh(){
  const u=await api('/me')
@@ -133,9 +157,11 @@ function App(){
  act(async()=>{
  T('')
  Q(t)
- if(/^(yes|haan|ha|confirm|place order|yes, place the order)[.!?]*$/i.test(t.trim())&&user.preview){S('gateway');return}
+ if(/^(yes|हाँ|हां|haan|ha|confirm|place order|yes, place the order)[.!?।]*$/i.test(t.trim())&&user.preview){read(lang==='hi-IN'?'कृपया स्क्रीन पर भुगतान चेक करें।':'Review your demo payment on screen.');S('gateway');return}
  const result=await api('/chat',{text:t,stream:true},P)
- if(result.items)sort(result.browse?'Cheapest':'Recommended')
+ if(result.language)A(result.language)
+ read(speakResult(result),result.language)
+ if(result.items)sort('Recommended')
  H(h=>[...h,{...result,text:label}])
  const u=await refresh()
  if(result.failed)E(result.message)
@@ -160,10 +186,10 @@ function App(){
  }
  function voice(){
  const v=new Speech()
- v.lang='en-IN'
+ window.speechSynthesis?.cancel();v.lang=lang
  v.onstart=()=>V(true)
  v.onend=()=>V(false)
- v.onresult=e=>T(e.results[0][0].transcript)
+ v.onresult=e=>{const t=e.results[0][0].transcript;if(speak)ask(t);else T(t)}
  v.onerror=e=>E('Microphone: '+e.error)
  v.start()
  }
@@ -179,9 +205,9 @@ function App(){
  const message=err&&<p role="alert">{err}</p>
  return <main>
  <header><Brand/><button onClick={()=>open('profile')}><MapPin/>{p.city}</button>
- <button onClick={()=>open('history')}><History/>Orders {live.length>0&&"("+live.length+")"}</button>
+ <button onClick={()=>open('history')}><History/>{live.length?"Track orders":"Orders"} {live.length>0&&"("+live.length+")"}</button>
  <button onClick={()=>open('profile')}><i>{(p.name||p.city)[0]}</i>Profile</button>
- <button title="Sign out" aria-label="Sign out" onClick={()=>act(async()=>{await api('/auth/logout',{});location.reload()})}><LogOut/></button></header>
+ <button title="Sign out" aria-label="Sign out" onClick={()=>act(async()=>{await api('/auth/logout',{});sessionStorage.removeItem('twiggy.party');location.reload()})}><LogOut/></button></header>
  <div className="layout">
  <section>
  <div className={'hero '+(history.length?'compact':'')}><div>
@@ -190,6 +216,7 @@ function App(){
  {!history.length&&<p>Pick a craving. I’ll check your diet, budget and delivery time.</p>}
  </div><Feast/></div>
  <div className="tools"><button onClick={()=>open('profile')}><Salad/>{diets[p.diet]}</button><button onClick={()=>open('profile')}><Wallet/>₹{p.budget} budget</button><button onClick={()=>open('profile')}><SlidersHorizontal/>{p.allergens.length} exclusions</button></div>
+ <Dock open={open} busy={busy}/>
  {!history.length&&<><h3>What sounds good?</h3><div className="ideas">{[['Paneer & Chinese','Mix two cuisines',Utensils],['Spicy veg','Something hot',Flame],['Paneer','A comfort classic',Salad]].map(([t,sub,Icon])=><button key={t} disabled={busy} onClick={()=>ask(t)}><i><Icon/></i><b>{t}</b><p>{sub}</p></button>)}</div></>}
  {history.map((h,j)=><div className="turn" key={j}>
  <div className="mine">{h.text}</div>
@@ -199,17 +226,19 @@ function App(){
  <small>{d.cuisine} · {d.veg_type}</small><h3>{d.name}</h3>
  <p>{d.restaurant}</p><div className="line"><Star/> {d.rating} <Clock/> ~{d.eta} min</div>
  <p>Spice {d.spice_level}/5 · {d.allergens.join(', ')||'No listed allergens'}</p>
+ {d.why&&<small>Why this pick? {d.why.join(' · ')}</small>}
  <div className="line"><b>₹{d.price}</b><i><Plus/></i></div></button>)}</div></>}</div>)}
  {busy&&!panel&&(partial?<p>{partial}</p>:<Thinking hi={/bhai|dikha|hai|aur|mujhe|andar|chahiye/i.test(pending)}/>)}
  <div ref={end}/>
+ {window.speechSynthesis&&<VoiceSwitch {...{speak,busy,listening}} toggle={toggleVoice}/>}
  <form className="ask" onSubmit={e=>{e.preventDefault();ask(text)}}>
  <input value={text} onChange={e=>T(e.target.value)} placeholder={listening?'Listening…':'Ask Genie for a dish or a budget…'} required/>
- {Speech&&<button aria-label="Dictate" type="button" onClick={voice}><Mic/></button>}
+ {Speech&&<button aria-label="Dictate" disabled={busy||listening} type="button" onClick={voice}><Mic/></button>}
  <button className="primary" aria-label="Send" disabled={busy}><ArrowUp/></button></form>
  </section>
  <aside ref={cart}>
  {live.length>0&&<div className="activeList"><b>Live orders · {live.length}</b>
- {live.map(o=><details key={o.order_id} className="trip">
+ {live.map(o=><details key={o.order_id} className="trip" open={live[0].order_id===o.order_id}>
  <summary><small>#{o.order_id.slice(0,8)} · ₹{o.total}</small>
  <b>{[...new Set(o.items.map(i=>i.restaurant))].join(' + ')}</b>
  <span>{o.status.replaceAll('_',' ')} · ~{Math.max(1,Math.ceil(o.eta*(60000-Date.now()-offset+o.time)/60000))} min</span>
@@ -220,8 +249,10 @@ function App(){
  <div className="line"><h2>Your cart</h2><i><ShoppingBag/></i></div>
  <button onClick={()=>open('profile')}><MapPin/>{p.address||p.city}</button>
  {!c.items.length&&<div className="empty"><div className="cloche" tabIndex="0" aria-label="Peek under the lid"><span>🥗</span><b/></div><h3>Ready when you are</h3><p>Choose a dish to start your order.</p></div>}
+ {user.groupCart&&<div><b>Group split locked</b><p>Guest shares appear in Balances after checkout.</p>
+ <button disabled={busy} onClick={()=>{if(window.confirm('Discard this group cart? No balances will be recorded.'))act(async()=>{await api('/discard-group',{id:user.groupCart});await refresh();H([])})}}>Discard group cart</button></div>}
  {c.items.map(d=><div className="item" key={d.id+':'+d.quantity}><b>{d.name}</b><p>{d.restaurant}</p>
- <div className="line"><div className="step"><button disabled={busy} aria-label="Decrease" onClick={()=>change(d,-1)}><Minus/></button>{d.quantity}<button disabled={busy} aria-label="Increase" onClick={()=>change(d,1)}><Plus/></button></div>
+ <div className="line"><div className="step"><button disabled={busy||!!user.groupCart} aria-label="Decrease" onClick={()=>change(d,-1)}><Minus/></button>{d.quantity}<button disabled={busy||!!user.groupCart} aria-label="Increase" onClick={()=>change(d,1)}><Plus/></button></div>
  <b>₹{d.price*d.quantity}</b></div></div>)}
  <div className="line"><span>Order total</span><h2>₹{c.total}</h2></div>
  <progress value={c.total} max={cap}/><p>₹{cap-c.total} left of ₹{cap} · <button onClick={()=>open('profile')}>Edit budget</button></p>
@@ -232,6 +263,7 @@ function App(){
  <button className="mobile" onClick={()=>cart.current.scrollIntoView()}><ShoppingBag/> ₹{c.total}</button>
  <dialog ref={dialog} onCancel={e=>{e.preventDefault();dismiss()}}>
  <button className="close" aria-label="Close" disabled={busy} onClick={dismiss}><X/></button>
+ {studioNames.includes(panel)&&<Studio key={panel} mode={panel} {...{user,api,act,refresh,busy}} close={()=>{S('');H([])}}/>}
  {panel==='profile'&&<form onSubmit={e=>{e.preventDefault();const data=formData(e.target);act(async()=>{await api('/profile',data);await refresh();H([]);S('')})}}>
  <h2>Your preferences</h2><p>Saving resets suggestions and checkout confirmation. Empty your cart to change diet, city or allergies.</p>
  <Fields opts={opts} p={p}/>

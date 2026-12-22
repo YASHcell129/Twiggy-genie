@@ -1,8 +1,10 @@
+import {initLedger,atomic,book,voidOrder} from './ledger.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 export const db=new DatabaseSync(process.env.DB_PATH||'twiggy.db')
 db.exec('CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,password TEXT,state TEXT);CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)')
+initLedger(db)
 const load=name=>JSON.parse(readFileSync('data/twiggy_genie_v1/'+name+'.json'))
 export const restaurants=load('restaurants').map(({description,...r})=>r)
 const dishes=load('dishes'), byId=new Map(dishes.map(d=>[d.id,d]))
@@ -45,6 +47,24 @@ export function run(uid,name,x){
  const stops=new Set(items.map(i=>i.restaurant_id)).size
  return {items,total,eta:Math.max(0,...items.map(d=>d.eta))+Math.max(0,stops-1)*5}
  }
+ if(name==='shield'){
+ const summary={eligible:0,diet:0,allergens:0,budget:0,closed:0}
+ const ids=new Set(local.map(r=>r.id))
+ for(const d of dishes){
+ if(!ids.has(d.restaurant_id))continue
+ try{
+ const entry=item(d)
+ if(entry.price>p.budget)summary.budget++
+ else summary.eligible++
+ }catch(e){
+ if(e.message==='Diet blocked')summary.diet++
+ else if(e.message==='Allergen blocked')summary.allergens++
+ else if(e.message==='Restaurant closed or outside city')summary.closed++
+ else throw e
+ }
+ }
+ return summary
+ }
  if(['search_restaurants','get_menu'].includes(name)){
  const matches=[]
  for(const d of dishes){
@@ -56,6 +76,17 @@ export function run(uid,name,x){
  }
  const items=matches.sort((a,b)=>(x.sort==='price'?a.price-b.price:x.sort==='eta'?a.eta-b.eta:0)||b.rating-a.rating||a.price-b.price).slice(0,name==='get_menu'?25:x.all_matches?matches.length:12)
  return {items,restaurants:local.filter(r=>items.some(i=>i.restaurant_id===r.id)),estimated:p.lat==null}
+ }
+ if(s.groupCart&&['add_bundle','add_to_cart','restore_order'].includes(name))throw Error('Group split is locked. Review the order or discard the group cart first.')
+ if(name==='add_bundle'){
+ for(const id of x.ids){
+ check(byId.has(id),'Unknown dish')
+ s.cart[id]=(s.cart[id]||0)+1
+ check(s.cart[id]<=100,'Quantity limit exceeded')
+ }
+ const result=cart()
+ check(result.total<=x.limit,'Plan exceeds budget')
+ s.preview=null;save(uid,s);return result
  }
  if(name==='restore_order'){
  check(!Object.keys(s.cart).length,'Empty the current cart first.')
@@ -101,10 +132,15 @@ export function run(uid,name,x){
  check(x.confirm_again,'Confirm again above ₹2000')
  }
  const order_id=randomUUID()
- s.orders.unshift({...c,order_id,time:now,destination:p.address||p.city,rider:['Aman','Kavya','Rohan','Meera','Dev'][parseInt(order_id.slice(0,2),16)%5],method:v.method||'Simulation'});s.cart={};delete s.cartLimit;s.preview=null;save(uid,s)
+ s.orders.unshift({...c,order_id,time:now,destination:p.address||p.city,rider:['Aman','Kavya','Rohan','Meera','Dev'][parseInt(order_id.slice(0,2),16)%5],method:v.method||'Simulation'});s.cart={};delete s.cartLimit;s.preview=null
+ atomic(db,()=>{
+ book(db,uid,s.groupCart,s.orders[0])
+ delete s.groupCart
+ save(uid,s)
+ })
  }
  const o=s.orders.find(o=>!x.order_id||o.order_id===x.order_id)
  check(o,'No matching order')
- if(name==='cancel_order'){check(['PLACED','ACCEPTED'].includes(status(o)),'Cancellation window closed');o.cancelled=true;save(uid,s)}
+ if(name==='cancel_order'){check(['PLACED','ACCEPTED'].includes(status(o)),'Cancellation window closed');o.cancelled=true;atomic(db,()=>{voidOrder(db,o.order_id);save(uid,s)})}
  const {destination,...summary}=o;return {...summary,status:status(o)}
 }

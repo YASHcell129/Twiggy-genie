@@ -1,7 +1,16 @@
+import {recommend} from './picks.mjs'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {state,save,allergies,names,status} from './commerce.mjs'
 
+export function browseAmount(q){
+ const t=q.toLowerCase().replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/\b(?:five hundred|paanch sau|panch sau)\b/g,'500').replace(/\b(?:one thousand|ek hazaar|ek hajar)\b/g,'1000')
+ const amounts=t.match(/\d+/g)
+ if(amounts?.length!==1||amounts[0].length>8||/^\s*\d\s*$/.test(t))return null
+ // Leave dish names, allergens, quantities and ETA constraints to the full parser.
+ const rest=t.replace(/\d+|₹|[.!?]/g,' ').replace(/\b(show|me|all|the|available|food|items?|options?|dishes|dish|meals?|menu|please|suggest|give|find|for|within|up|to|under|below|upto|max|budget|inr|rs|rupees?|rupaye|rupee|bhai|mujhe|mujko|mere|liye|ke|ki|ka|k|andar|ander|se|kam|tak|mein|me|saari|sari|sabhi|sab|khana|wale|wali|wala|dikhao|dikha|dikhado|do|batao|btao|chahiye|chaiye|hai)\b/g,'').trim()
+ return rest?null:Number(amounts[0])
+}
 const memory=new Map(),busy=new Set()
 const actions=['search','cheapest','fastest','best','swap','clarify']
 async function plan(text,meta){
@@ -37,11 +46,17 @@ export async function chat(uid,token,text,port,checkout){
  const m=memory.get(uid)||{items:[],quantity:1}
  memory.set(uid,m)
  const meta={trace:[],usage:null,mode:'local'}
- const hi=/\b(muje|mujhe|mere|meri|mera|bhai|bhi|kya|kaise|de|dekhna|khane|btao|dikhana|pasand|doosra|chahie|chahye|saste|achhe|acha|koi|raha|mil|sakta|dena|bta|aaj|dikhao|kaha|kab|dikha|dikhao|chahiye|chaiye|hai|hain|kuch|kar|karo|kardo|aur|jaldi|sabse|sasta|sasti|kam|teekha|tikha|andar|wala|waala|achha|batao|bina|nahi|haan|pehla|dusra|khaana|khana|milega|rupaye|kaunsa|lao|chahie|bata|mujko|mujhko|mast|badhiya|lelo|dijiye|dena)\b/i.test(text)
+ const hindi=/[ऀ-ॿ]/.test(text)
+ if(hindi){
+ const phrases={'पाँच सौ':'500','पांच सौ':'500','एक हजार':'1000','एक हज़ार':'1000','के अन्दर':'ke andar','की':'ki','का':'ka','खाना':'khana','सारी':'saari','सभी':'sabhi','डिशेज़':'dishes','डिशेज':'dishes','डिश':'dish','बताओ':'batao','तक':'tak','से नीचे':'se kam','अंडर':'under','में':'mein','दो':'do','हां':'haan','के अंदर':'ke andar','से कम':'se kam','रुपये':'rupaye','रुपए':'rupaye','डोसा':'dosa','मसाला':'masala','पनीर':'paneer','चिकन':'chicken','बिरयानी':'biryani','पिज़्ज़ा':'pizza','पिज्जा':'pizza','वेज':'veg','चाइनीज':'chinese','मुझे':'mujhe','दिखाओ':'dikhao','तीखा':'teekha','पहला':'pehla','दूसरा':'dusra','तीसरा':'teesra','ऐड कर दो':'add kar do','कार्ट':'cart','चेकआउट':'checkout','और':'aur','हाँ':'haan','नहीं':'nahi'}
+ text=text.replace(/[०-९]/g,x=>String(x.charCodeAt(0)-2406)).replace(/।$/,'')
+ for(const [from,to] of Object.entries(phrases).sort(([a],[b])=>b.length-a.length))text=text.replaceAll(from,to)
+ }
+ const hi=hindi||/\b(ke|ki|tak|dikha|dikhao|dikhado|andar|muje|mujhe|mere|meri|mera|bhai|bhi|kya|kaise|de|dekhna|khane|btao|dikhana|pasand|doosra|chahie|chahye|saste|achhe|acha|koi|raha|mil|sakta|dena|bta|aaj|dikhao|kaha|kab|dikha|dikhao|chahiye|chaiye|hai|hain|kuch|kar|karo|kardo|aur|jaldi|sabse|sasta|sasti|kam|teekha|tikha|andar|wala|waala|achha|batao|bina|nahi|haan|pehla|dusra|khaana|khana|milega|rupaye|kaunsa|lao|chahie|bata|mujko|mujhko|mast|badhiya|lelo|dijiye|dena)\b/i.test(text)
  if(hi)m.hi=true
- else if(!/^(d\d{4}|[1-9]+|first|second|third|preview|yes|no|cancel|track|cart)$/i.test(text.trim()))m.hi=false
- const say=(en,h)=>m.hi?h:en
- const reply=(message,data={})=>({...meta,message:(meta.mode==='fallback'?'Local mode • ':'')+message,...data})
+ else if(!/^(d\d{4}|[0-9]+|first|second|third|preview|yes|no|cancel|track|cart)$/i.test(text.trim()))m.hi=false
+ const say=(en,h,dev)=>hindi&&dev?dev:m.hi?h:en
+ const reply=(message,data={})=>({...meta,language:m.hi?'hi-IN':'en-IN',message:(meta.mode==='fallback'?'Local mode • ':'')+message,...data})
  async function call(name,args={}){
  meta.trace.push(name)
  const r=await client.callTool({name,arguments:args})
@@ -106,14 +121,28 @@ export async function chat(uid,token,text,port,checkout){
  }
  if(/^(something nice|anything|kuch bhi|food|kuch khana hai)$/.test(q))return ask('What would you like to eat?','Kya pasand karoge? Dosa, paneer ya kuch spicy?')
  // A standalone amount browses individual dish prices, independent of the current basket.
- const priceOnly=q.replace(/,/g,'').match(/^(?:(?:show me|show|all dishes|dishes|bhai|mujhe)\s+)*(?:(?:under|below|upto|up to|budget|max)\s*(?:rs\.?|₹|inr)?\s*(\d+)(?:\s*(?:rs|rupees|rupaye|dishes))?|₹?\s*(\d+)\s*(?:rs\.?|rupees|rupaye)?\s*(?:ke andar|se kam|tak|ke under))(?:\s+(?:dikhao|dikha do|mein|please))?$/)
- if(priceOnly){
- const limit=Math.min(Number(priceOnly[1]||priceOnly[2]),s.profile.budget)
+ const requestedAmount=browseAmount(q)
+ if(requestedAmount!==null){
+ const limit=Math.min(requestedAmount,s.profile.budget)
+ const cap=requestedAmount>limit?say(' Your profile limit is ₹'+limit+'.',' Profile limit ₹'+limit+' hai.'):''
  Object.assign(m,{items:[],quantity:1,limit,focus:null,swap:undefined})
- if(limit>=1)m.items=(await call('search_restaurants',{max_price:limit,all_matches:true,sort:'price'})).items
- if(!m.items.length)return reply(say('No matching dishes up to ₹'+limit+' in '+s.profile.city+'.','₹'+limit+' tak '+s.profile.city+' mein koi matching dish nahi mili.'),{refused:true})
+ if(limit>=1)m.items=(await call('search_restaurants',{max_price:limit,all_matches:true})).items
+ if(!m.items.length)return reply(say('No matching dishes up to ₹'+limit+' in '+s.profile.city+'.','₹'+limit+' tak '+s.profile.city+' mein koi matching dish nahi mili.')+cap,{refused:true})
+ const amounts=m.items.map(d=>d.price),low=Math.min(...amounts),high=Math.max(...amounts)
+ // Round robin over actual prices. Preserve the full list and chat selection order.
+ const buckets=new Map()
+ for(const d of m.items){
+ if(!buckets.has(d.price))buckets.set(d.price,[])
+ buckets.get(d.price).push(d)
+ }
+ const groups=[...buckets].sort(([a],[b])=>b-a).map(([,rows])=>rows)
+ const spread=[]
+ while(groups.length){spread.push(groups.shift());if(groups.length)spread.push(groups.pop())}
+ m.items=[]
+ for(let i=0;i<Math.max(...spread.map(g=>g.length));i++)for(const g of spread)if(g[i])m.items.push(g[i])
  const count=m.items.length
- return reply(say(count+' dishes up to ₹'+limit+' in '+s.profile.city+'. Cheapest first.',s.profile.city+' mein ₹'+limit+' tak '+count+' dishes mili. Sabse sasti pehle.'),{items:m.items,quantity:1,browse:true})
+ const range=low===high?'₹'+low:'₹'+low+'–₹'+high
+ return reply(say(count+' dishes up to ₹'+limit+' in '+s.profile.city,s.profile.city+' mein ₹'+limit+' tak '+count+' dishes mili.',s.profile.city+' में ₹'+limit+' तक '+count+' डिश मिलीं।')+cap+' · '+range,{items:m.items,quantity:1,browse:true,limit})
  }
  const rank=/fastest|jaldi|quickest/.test(q)?'eta':/cheapest|sasta|sasti|lowest price/.test(q)?'price':/best|highest rated|top rated/.test(q)?'rating':null
  const norm=q.replace(/panner|panir/g,'paneer').replace(/chinese food|chowmein|chinese dishes/g,'chinese').replace(/biriyani/g,'biryani').replace(/meetha|mithai|sweet dish/g,'dessert')
@@ -152,9 +181,10 @@ export async function chat(uid,token,text,port,checkout){
  }
  m.items=[...new Map(m.items.map(d=>[d.id,d])).values()]
  if(!m.items.length)return reply(say('No match within ₹'+left+'. Try a different dish or edit your budget.','₹'+left+' mein match nahi mila. Dusri dish try karein ya budget badhayein?'),{refused:true})
+ m.items=recommend(s,m.items).ranked
  if(sort)m.items.sort(compare)
  const note=missing.length?missing.join(', ')+say(' unavailable. ',' nahi mila. '):''
- return reply(note+say('Found '+m.items.length+' options. Choose a dish to add to your cart.',m.items.length+' options mile. Jo pasand aaye us par tap karo.'),{items:m.items,quantity})
+ return reply(note+say('Found '+m.items.length+' options. Choose a dish to add to your cart.',m.items.length+' options mile. Jo pasand aaye us par tap karo.',m.items.length+' विकल्प मिले। जो पसंद आए उस पर टैप करें।'),{items:m.items,quantity})
  }catch(e){
  const h=/budget/i.test(e.message)?'Budget se zyada ho raha hai. Quantity kam karo ya budget badhao.':/cancel/i.test(e.message)?'Ab order cancel nahi ho sakta.':'Abhi ye nahi ho paaya. Cart check karke dobara try karo.'
  return reply(say(e.message,h),{failed:true})
