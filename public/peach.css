@@ -103,3 +103,56 @@ header{min-height:68px;margin-bottom:14px}.hero .feast{height:240px}.compact .fe
 .cloche b:before{content:'';position:absolute;top:-11px;width:15px;height:14px;border-radius:50%;left:44%;background:#da5927}
 .cloche span{font-size:36px;position:absolute;bottom:4px;left:31%}
 @media(prefers-reduced-motion:no-preference){.empty:hover .cloche b,.cloche:focus b{transform:translateY(-16px) rotateZ(22deg) rotateY(-18deg)}}
+.sort{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+.sort button,.gateway button[aria-pressed]{border:1px solid var(--edge);background:white}
+button[aria-pressed=true],.gateway button[aria-pressed=true]{background:#ffebdb;color:#a83619;border-color:#db805d}
+details summary{cursor:pointer;font-weight:650;padding:12px 0;color:#9d3517}
+details+details{border-top:1px solid var(--edge)}
+.group{padding:12px 0;border-block:1px dashed var(--edge);margin:12px 0}
+.group .line{font-size:14px;margin-top:6px}
+.live{margin:0 0 22px;padding:0 0 16px}
+.scene{height:96px;position:relative;overflow:hidden;border-radius:20px;margin:14px 0;background:linear-gradient(125deg,#fff1da,#ffd0ac);display:grid;place-items:center;color:var(--red)}
+.scene svg,.thinking svg{height:46px;width:46px;stroke-width:1.6}
+.scene span{position:absolute;top:4px;animation:steam 1.6s linear infinite}
+.scene.step3{background:linear-gradient(#ffeacc 70%,#ffd0aa 70%);display:flex;align-items:center}
+.step3 svg+svg{position:absolute;right:10px;width:32px}
+.step3 svg:first-child{animation:ride 3s linear infinite}
+.step2 svg{animation:simmer .6s alternate infinite;margin-top:12px}
+.step0 svg{animation:arrive 1.3s infinite alternate}
+.step1 svg{animation:nod 1.4s ease-in-out infinite}
+.step4{background:#e0f1dd;color:#287051;display:flex;justify-content:center}
+.step4 svg+svg,.success i{animation:stamp .5s ease-out}
+.timeline,.partner,.thinking{display:flex;align-items:center;gap:8px;margin:12px 0}
+.timeline div{height:5px;border-radius:9px;flex:1;background:#f4eae4}
+.timeline .done{background:#e56a33;animation:lift .5s}
+.tracker{padding-bottom:12px}
+.tracker b{white-space:nowrap}
+.thinking{padding:18px;border-radius:20px;background:linear-gradient(110deg,#ffe0c6,#fff6eb,#ffdabe);background-size:200%;animation:shine 2s alternate infinite}
+.thinking svg{width:26px;height:26px;animation:scan 1.4s infinite;color:var(--red)}
+.thinking span{font-size:9px;color:var(--red);animation:arrive .6s alternate infinite}
+.gateway,.processing,.success{display:grid;gap:16px;margin:20px 0}
+.gateway button{justify-content:flex-start;padding:15px}
+.processing,.success{text-align:center;justify-items:center;padding:26px 0}
+.processing i{background:none;border:5px solid #ffdec3;border-top-color:var(--red);border-radius:100%;animation:spin .85s linear infinite}
+.success i{background:#ddf3d5;color:#327238;width:70px;height:70px;border-radius:50%}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes stamp{from{opacity:0;transform:scale(.4) rotate(-30deg)}70%{transform:scale(1.2)}}
+@keyframes ride{from{transform:translateX(-45px)}to{transform:translateX(80cqw)}}
+.scene{container-type:inline-size}
+@keyframes nod{50%{transform:rotate(-15deg) translateY(-5px)}}
+@keyframes steam{to{opacity:0;transform:translateY(-16px) scale(1.6)}}
+@keyframes shimmer{to{opacity:.6}}
+@keyframes shine{to{background-position:100%}}
+@keyframes simmer{to{transform:translateY(-3px) rotate(4deg)}}
+@keyframes arrive{from{opacity:.45;transform:translateY(6px)}}
+@keyframes scan{50%{transform:translate(-5px,-4px) rotate(-25deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+dialog button:hover{transform:none}
+.activeList{margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--edge)}
+.trip summary{display:grid;gap:3px;color:var(--ink);font-size:14px}
+.trip summary:after{content:'View details +';font-size:12px;color:var(--red)}
+.trip[open] summary:after{content:'Close details −'}
+.trip summary span{color:#984129;font-size:12px}
+.trip progress{margin:4px 0;height:5px}
+.trip button{color:var(--red)}
+.browse{max-height:53vh;overflow-y:auto;padding:6px;overscroll-behavior:contain;scrollbar-color:#cf6143 #ffe8db}

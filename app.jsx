@@ -1,3 +1,4 @@
+import {Orders,Tracker,Thinking,Gateway,Summary} from './Delivery.jsx'
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ChefHat,ArrowUp,Mic,ShoppingBag,MapPin,SlidersHorizontal,Clock,Plus,Minus,Check,Star,Sparkles,LogOut,X,Wallet,History,Flame,Utensils,Salad,ArrowRight,Mail} from 'lucide-react'
@@ -74,39 +75,71 @@ function Auth({opts,act,error,busy,refresh}){
 }
 function App(){
  const [opts,O]=useState(),[user,U]=useState(),[busy,B]=useState(false),[err,E]=useState('')
- const [history,H]=useState([]),[text,T]=useState(''),[partial,P]=useState(''),[order,R]=useState()
+ const [history,H]=useState([]),[text,T]=useState(''),[partial,P]=useState(''),[live,R]=useState([])
+ const [method,select]=useState('Demo UPI'),[pending,Q]=useState(''),[tab,sort]=useState('Recommended')
  const [panel,S]=useState(''),[listening,V]=useState(false)
  const dialog=useRef(),end=useRef(),cart=useRef()
  async function refresh(){
  const u=await api('/me')
- U(u)
- if(u.orders.length)R(await api('/api/tools/track_order',{}))
+ U({...u,offset:(u.serverTime||Date.now())-Date.now()})
+ R((await api('/active-orders')).active)
  return u
  }
  useEffect(()=>{api('/options').then(O).catch(e=>E(e.message));refresh().catch(()=>U(null))},[])
  useEffect(()=>{
- if(!order||['CANCELLED','DELIVERED'].includes(order.status))return
- const id=setInterval(()=>api('/api/tools/track_order',{order_id:order.order_id}).then(R).catch(e=>E(e.message)),3000)
- return ()=>clearInterval(id)
- },[order?.order_id,order?.status])
+ if(!user)return
+ let current=true
+ const timer=setInterval(async()=>{
+ try{
+ const result=await api('/active-orders')
+ if(current)R(result.active)
+ }catch(e){if(current)E(e.message)}
+ },3000)
+ return ()=>{current=false;clearInterval(timer)}
+ },[user])
  useEffect(()=>{if(panel)dialog.current?.showModal();else dialog.current?.close()},[panel])
- useEffect(()=>{if(history.length)end.current?.scrollIntoView({block:'nearest'})},[history])
+ useEffect(()=>{if(history.at(-1)?.browse)document.querySelector('.browse')?.closest('.turn')?.scrollIntoView({block:'start'})
+ else if(history.length)end.current?.scrollIntoView({block:'nearest'})},[history])
  async function act(fn){
  if(busy)return
  B(true);E('')
  try{await fn()}catch(e){E(e.message)}finally{B(false);P('')}
  }
+ async function pay(){
+ act(async()=>{
+ const checkout={id:user.preview.confirmation_id,method,again:!!user.preview.asked}
+ S('processing')
+ try{
+ await new Promise(r=>setTimeout(r,1450))
+ const result=await api('/chat',{text:'yes',checkout})
+ if(result.failed||(!result.order&&!result.again))throw Error(result.message)
+ H(h=>[...h,{...result,text:method}])
+ S(result.order?'success':'gateway')
+ await refresh()
+ }catch(e){S('');await refresh();throw e}
+ })
+ }
  function ask(t,label=t,origin){
  const from=origin?.getBoundingClientRect()
+ const ordinal=t.trim().toLowerCase().match(/^(first|second|third|pehla|dusra|teesra|[1-9])$/)?.[1]
+ if(ordinal&&tab!=='Recommended'){
+ const recent=history.findLast(h=>h.items||h.order||h.refused)
+ const index=Number(ordinal)||({first:1,second:2,third:3,pehla:1,dusra:2,teesra:3}[ordinal])
+ const selection=recent?.items?.slice().sort((a,b)=>tab==='Cheapest'?a.price-b.price:tab==='Fastest'?a.eta-b.eta:b.rating-a.rating)[index-1]
+ if(selection)t=selection.id
+ }
 
  if(!t.trim())return
  act(async()=>{
  T('')
+ Q(t)
+ if(/^(yes|haan|ha|confirm|place order|yes, place the order)[.!?]*$/i.test(t.trim())&&user.preview){S('gateway');return}
  const result=await api('/chat',{text:t,stream:true},P)
+ if(result.items)sort(result.browse?'Cheapest':'Recommended')
  H(h=>[...h,{...result,text:label}])
  const u=await refresh()
  if(result.failed)E(result.message)
- if(from&&u.preview&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if(from&&result.added&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
  const dest=cart.current.querySelector('i').getBoundingClientRect()
  const chip=document.createElement('i')
  chip.textContent='✓'
@@ -116,7 +149,7 @@ function App(){
  await chip.animate([{transform:'scale(1)'},{transform:'translate3d('+dx/2+'px,'+(dy/2-70)+'px,80px) rotate(18deg) scale(1.35)'},{transform:'translate('+dx+'px,'+dy+'px) scale(.6)'}],{duration:460,easing:'ease-in-out'}).finished
  chip.remove()
  }
- S(u.preview?'confirm':'')
+ S(result.preview?'confirm':'')
  })
  }
  function change(d,delta){
@@ -137,12 +170,16 @@ function App(){
  if(!opts||user===undefined)return <main>{err||'Opening Twiggy Genie…'}</main>
  if(!user)return <Auth {...{opts,busy,act,error:err,refresh}}/>
  const p=user.profile,c=user.basket,cap=Math.min(user.cartLimit??p.budget,p.budget)
+ const offset=user.offset||0
+ const dismiss=()=>{if(!busy){if(['confirm','gateway'].includes(panel))ask('no');else S('')}}
  const open=name=>{E('');S(name)}
- const live=order&&!['DELIVERED','CANCELLED'].includes(order.status)
+ function cancelOne(id){
+ act(async()=>{await api('/api/tools/cancel_order',{order_id:id});await refresh()})
+ }
  const message=err&&<p role="alert">{err}</p>
  return <main>
  <header><Brand/><button onClick={()=>open('profile')}><MapPin/>{p.city}</button>
- <button onClick={()=>open('history')}><History/>Orders</button>
+ <button onClick={()=>open('history')}><History/>Orders {live.length>0&&"("+live.length+")"}</button>
  <button onClick={()=>open('profile')}><i>{(p.name||p.city)[0]}</i>Profile</button>
  <button title="Sign out" aria-label="Sign out" onClick={()=>act(async()=>{await api('/auth/logout',{});location.reload()})}><LogOut/></button></header>
  <div className="layout">
@@ -153,24 +190,34 @@ function App(){
  {!history.length&&<p>Pick a craving. I’ll check your diet, budget and delivery time.</p>}
  </div><Feast/></div>
  <div className="tools"><button onClick={()=>open('profile')}><Salad/>{diets[p.diet]}</button><button onClick={()=>open('profile')}><Wallet/>₹{p.budget} budget</button><button onClick={()=>open('profile')}><SlidersHorizontal/>{p.allergens.length} exclusions</button></div>
- {!history.length&&<><h3>What sounds good?</h3><div className="ideas">{[['Dosa under 300','South Indian',Utensils],['Spicy veg','Something hot',Flame],['Paneer','A comfort classic',Salad]].map(([t,sub,Icon])=><button key={t} disabled={busy} onClick={()=>ask(t)}><i><Icon/></i><b>{t}</b><p>{sub}</p></button>)}</div></>}
+ {!history.length&&<><h3>What sounds good?</h3><div className="ideas">{[['Paneer & Chinese','Mix two cuisines',Utensils],['Spicy veg','Something hot',Flame],['Paneer','A comfort classic',Salad]].map(([t,sub,Icon])=><button key={t} disabled={busy} onClick={()=>ask(t)}><i><Icon/></i><b>{t}</b><p>{sub}</p></button>)}</div></>}
  {history.map((h,j)=><div className="turn" key={j}>
  <div className="mine">{h.text}</div>
  <p><Sparkles/> {h.message}</p>
  {h.trace?.length>0&&<small>{h.trace.join(' → ')}</small>}
- {j===history.length-1&&<div className="cards">{h.items?.map(d=><button key={d.id} disabled={busy} onClick={e=>ask(d.id,d.name,e.currentTarget)}>
+ {h.items?.length>0&&!history.slice(j+1).some(v=>v.items||v.order||v.refused)&&<><div className="sort">{['Recommended','Cheapest','Fastest','Top rated'].map(x=><button disabled={busy} key={x} aria-pressed={tab===x} onClick={()=>sort(x)}>{x}</button>)}</div><div className={h.browse?'cards browse':'cards'} key={tab}>{[...h.items].sort((a,b)=>tab==='Cheapest'?a.price-b.price:tab==='Fastest'?a.eta-b.eta:tab==='Top rated'?b.rating-a.rating:0).map(d=><button key={d.id} disabled={busy} onClick={e=>ask(d.id,d.name,e.currentTarget)}>
  <small>{d.cuisine} · {d.veg_type}</small><h3>{d.name}</h3>
  <p>{d.restaurant}</p><div className="line"><Star/> {d.rating} <Clock/> ~{d.eta} min</div>
  <p>Spice {d.spice_level}/5 · {d.allergens.join(', ')||'No listed allergens'}</p>
- <div className="line"><b>₹{d.price}</b><i><Plus/></i></div></button>)}</div>}</div>)}
- {busy&&<p>{partial||'Checking…'}</p>}
+ <div className="line"><b>₹{d.price}</b><i><Plus/></i></div></button>)}</div></>}</div>)}
+ {busy&&!panel&&(partial?<p>{partial}</p>:<Thinking hi={/bhai|dikha|hai|aur|mujhe|andar|chahiye/i.test(pending)}/>)}
  <div ref={end}/>
  <form className="ask" onSubmit={e=>{e.preventDefault();ask(text)}}>
  <input value={text} onChange={e=>T(e.target.value)} placeholder={listening?'Listening…':'Ask Genie for a dish or a budget…'} required/>
  {Speech&&<button aria-label="Dictate" type="button" onClick={voice}><Mic/></button>}
  <button className="primary" aria-label="Send" disabled={busy}><ArrowUp/></button></form>
  </section>
- <aside ref={cart}><div className="line"><h2>Your cart</h2><i><ShoppingBag/></i></div>
+ <aside ref={cart}>
+ {live.length>0&&<div className="activeList"><b>Live orders · {live.length}</b>
+ {live.map(o=><details key={o.order_id} className="trip">
+ <summary><small>#{o.order_id.slice(0,8)} · ₹{o.total}</small>
+ <b>{[...new Set(o.items.map(i=>i.restaurant))].join(' + ')}</b>
+ <span>{o.status.replaceAll('_',' ')} · ~{Math.max(1,Math.ceil(o.eta*(60000-Date.now()-offset+o.time)/60000))} min</span>
+ <progress max={5} value={stages.indexOf(o.status)+1}/></summary>
+ <Tracker order={o} offset={offset}/>
+ {['PLACED','ACCEPTED'].includes(o.status)&&<button disabled={busy} onClick={()=>cancelOne(o.order_id)}>Cancel #{o.order_id.slice(0,8)}</button>}
+ </details>)}</div>}
+ <div className="line"><h2>Your cart</h2><i><ShoppingBag/></i></div>
  <button onClick={()=>open('profile')}><MapPin/>{p.address||p.city}</button>
  {!c.items.length&&<div className="empty"><div className="cloche" tabIndex="0" aria-label="Peek under the lid"><span>🥗</span><b/></div><h3>Ready when you are</h3><p>Choose a dish to start your order.</p></div>}
  {c.items.map(d=><div className="item" key={d.id+':'+d.quantity}><b>{d.name}</b><p>{d.restaurant}</p>
@@ -180,23 +227,23 @@ function App(){
  <progress value={c.total} max={cap}/><p>₹{cap-c.total} left of ₹{cap} · <button onClick={()=>open('profile')}>Edit budget</button></p>
  <button className="primary" disabled={!c.total||busy} onClick={()=>ask('preview')}>Review order <ArrowRight/></button>
  <p>Simulated delivery · ETA from city centre</p>
- {live&&<div className="live"><b>{order.status.replaceAll('_',' ')}</b><progress max={5} value={stages.indexOf(order.status)+1}/>
- {['PLACED','ACCEPTED'].includes(order.status)&&<button disabled={busy} onClick={()=>ask('cancel')}>Cancel order</button>}</div>}
  </aside></div>
  {!panel&&err&&<div className="toast" onClick={()=>E('')}>{message}</div>}
  <button className="mobile" onClick={()=>cart.current.scrollIntoView()}><ShoppingBag/> ₹{c.total}</button>
- <dialog ref={dialog} onCancel={e=>{e.preventDefault();if(!busy)panel==="confirm"?ask("no"):S('')}}>
- <button className="close" aria-label="Close" disabled={busy} onClick={()=>panel==="confirm"?ask("no"):S('')}><X/></button>
+ <dialog ref={dialog} onCancel={e=>{e.preventDefault();dismiss()}}>
+ <button className="close" aria-label="Close" disabled={busy} onClick={dismiss}><X/></button>
  {panel==='profile'&&<form onSubmit={e=>{e.preventDefault();const data=formData(e.target);act(async()=>{await api('/profile',data);await refresh();H([]);S('')})}}>
  <h2>Your preferences</h2><p>Saving resets suggestions and checkout confirmation. Empty your cart to change diet, city or allergies.</p>
  <Fields opts={opts} p={p}/>
  {!!c.total&&<label className="override"><input type="checkbox" name="changeCartLimit"/> Apply new budget to this cart too (replaces ₹{cap} limit)</label>}<button disabled={busy} className="primary">Save changes <Check/></button></form>}
- {panel==='history'&&<><h2>Past orders</h2>{!user.orders.length&&<p>No orders yet.</p>}{user.orders.map(o=><div className="item" key={o.order_id}><small>{new Date(o.time).toLocaleString()}</small><p>{o.items.map(d=>d.quantity+' × '+d.name).join(', ')}</p><b>₹{o.total} · {o.cancelled?'Cancelled':o.order_id===order?.order_id?order.status.replaceAll('_',' '):'Ordered'}</b></div>)}</>}
- {panel==='confirm'&&<><h2>{user.preview?.asked?'Confirm high total':'Review your order'}</h2><p>{p.address} · ~{c.eta} min</p>
- {c.items.map(d=><div key={d.id} className="item">{d.quantity} × {d.name} · ₹{d.price*d.quantity}</div>)}
- <p>Simulated order · No payment</p>
- <button className="primary" disabled={busy} onClick={()=>ask('yes')}>{user.preview?.asked?'Confirm again':'Place order'} · ₹{c.total}</button>
- <button disabled={busy} onClick={()=>ask('no')}>Back to cart</button></>}
+ {panel==='history'&&<Orders {...{user,act,api,refresh,busy,offset}} close={()=>{S('');H([])}}/>}
+ {panel==='confirm'&&<><h2>Review your order</h2><p>{p.address} · ~{c.eta} min</p><Summary basket={c}/>
+ <button className="primary" disabled={busy} onClick={()=>S('gateway')}>Continue to demo payment · ₹{c.total}</button></>}
+ {panel==='gateway'&&<Gateway {...{method,select,busy,pay}} again={!!user.preview?.asked} total={c.total}/>}
+ {['confirm','gateway'].includes(panel)&&<button disabled={busy} onClick={dismiss}>Back to cart</button>}
+ {panel==='processing'&&<div role="status" className="processing"><i/><h2>Processing demo payment…</h2><p>No real charge</p></div>}
+ {panel==='success'&&<div className="success"><i><Check/></i><h2>Order placed!</h2><p>Demo payment successful · ₹{user.orders[0]?.total}</p>
+ <button className="primary" disabled={busy} onClick={()=>S('history')}>Track delivery</button></div>}
  {message}</dialog></main>
 }
 createRoot(document.getElementById('root')).render(<App/>)
