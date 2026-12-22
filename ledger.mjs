@@ -1,3 +1,4 @@
+import {settlement} from './notifications.mjs'
 import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
 export function initLedger(db){
@@ -85,6 +86,7 @@ export function installLedger(app,db,state,save){
  d.pending=0
  update(db,id,d,{accept:'Receipt confirmed',reject:'Payment declined',withdraw:'Report withdrawn'}[action],value)
  }
+ settlement(db,state,row,d,action)
  })
  res.json(list(uid))
  })

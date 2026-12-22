@@ -1,3 +1,4 @@
+import {initNotifications,scheduleOrder,cancelNotices} from './notifications.mjs'
 import {initLedger,atomic,book,voidOrder} from './ledger.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomUUID} from 'node:crypto'
@@ -5,6 +6,7 @@ import {readFileSync} from 'node:fs'
 export const db=new DatabaseSync(process.env.DB_PATH||'twiggy.db')
 db.exec('CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,password TEXT,state TEXT);CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)')
 initLedger(db)
+initNotifications(db)
 const load=name=>JSON.parse(readFileSync('data/twiggy_genie_v1/'+name+'.json'))
 export const restaurants=load('restaurants').map(({description,...r})=>r)
 const dishes=load('dishes'), byId=new Map(dishes.map(d=>[d.id,d]))
@@ -135,12 +137,13 @@ export function run(uid,name,x){
  s.orders.unshift({...c,order_id,time:now,destination:p.address||p.city,rider:['Aman','Kavya','Rohan','Meera','Dev'][parseInt(order_id.slice(0,2),16)%5],method:v.method||'Simulation'});s.cart={};delete s.cartLimit;s.preview=null
  atomic(db,()=>{
  book(db,uid,s.groupCart,s.orders[0])
+ scheduleOrder(db,uid,s.orders[0])
  delete s.groupCart
  save(uid,s)
  })
  }
  const o=s.orders.find(o=>!x.order_id||o.order_id===x.order_id)
  check(o,'No matching order')
- if(name==='cancel_order'){check(['PLACED','ACCEPTED'].includes(status(o)),'Cancellation window closed');o.cancelled=true;atomic(db,()=>{voidOrder(db,o.order_id);save(uid,s)})}
+ if(name==='cancel_order'){check(['PLACED','ACCEPTED'].includes(status(o)),'Cancellation window closed');o.cancelled=true;atomic(db,()=>{cancelNotices(db,uid,o.order_id);voidOrder(db,o.order_id);save(uid,s)})}
  const {destination,...summary}=o;return {...summary,status:status(o)}
 }

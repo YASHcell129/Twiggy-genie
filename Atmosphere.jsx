@@ -1,3 +1,4 @@
+import {indianVoices,pronounce} from './speech.mjs'
 import React,{useEffect,useState} from 'react'
 import {Cloud,CloudRain,CloudSnow,CloudLightning,CloudFog,Sun,Moon,MapPin,Volume2,VolumeX} from 'lucide-react'
 
@@ -16,7 +17,7 @@ export function VoiceSwitch({speak,toggle,listening,busy}){
  const [talking,set]=useState(false)
  useEffect(()=>{
  if(!speak){set(false);return}
- const t=setInterval(()=>set(!!window.speechSynthesis?.speaking),150)
+ const t=setInterval(()=>set(!!active||!!window.speechSynthesis?.speaking),150)
  return ()=>clearInterval(t)
  },[speak])
  const title=speak?'Turn off voice replies':'Turn on voice replies'
@@ -28,6 +29,8 @@ export function VoiceSwitch({speak,toggle,listening,busy}){
 }
 export function speakResult(r){
  const hi=r.language==='hi-IN'
+ if(hi&&r.spokenHi)return r.spokenHi
+ if(!hi&&r.spokenEn)return r.spokenEn
  const lines=r.items?.slice(0,2).map(d=>d.name.replace(/\s*\(.+?\)/g,'')+(hi?' के लिए '+d.price+' रुपये':' for '+d.price+' rupees'))
  if(lines?.length){
  const lead=hi?(r.limit?r.limit+' रुपये तक ':'')+r.items.length+' विकल्प मिले।':"I found "+r.items.length+" options"+(r.limit?' within '+r.limit+' rupees':'')+'.'
@@ -43,19 +46,98 @@ export function speakResult(r){
  }
  return r.message.replace(/Local mode • /,'').replace(/₹(\d+)/g,hi?'$1 रुपये':'$1 rupees').replace(/[·•]/g,', ')
 }
-export function playVoice(msg,lang){
+const preferred={}
+export function VoiceSettings(){
+ const [voices,set]=useState([])
+ const [source,update]=useState(status)
+ useEffect(()=>{listeners.add(update);update(status);return ()=>listeners.delete(update)},[])
+ useEffect(()=>{
  const engine=window.speechSynthesis
- if(!engine)return
- engine.cancel()
- const out=new SpeechSynthesisUtterance(msg)
- const voices=engine.getVoices?.()||[]
- function rank(v){
- const tag=v.lang.toLowerCase().replace('_','-')
- return (tag===lang.toLowerCase()?100:tag.startsWith(lang.slice(0,2))?40:0)+(/natural|neural|premium|enhanced/i.test(v.name)?10:/google/i.test(v.name)?5:0)
+ const refresh=()=>set(engine?.getVoices?.()||[])
+ refresh();engine?.addEventListener?.('voiceschanged',refresh)
+ return ()=>engine?.removeEventListener?.('voiceschanged',refresh)
+ },[])
+ return <><small aria-live="polite">{source}</small><details style={{width:'90%',fontSize:13}}><summary style={{cursor:'pointer'}}>Indian voice settings</summary>
+ <label>Voice for the next reply
+ <select style={{width:'100%'}} defaultValue={speaker} onChange={e=>{speaker=e.target.value}}>
+ {['priya','shubh','kavya','rahul','device'].map(v=><option key={v} value={v}>{v==='device'?'Device only':'Sarvam · '+v[0].toUpperCase()+v.slice(1)}</option>)}
+ </select></label>
+ <small>AI voice sends reply text to Sarvam. Device fallback voices below.</small>
+ {['hi-IN','en-IN'].map(lang=>{
+ const list=indianVoices(voices,lang)
+ return <label key={lang} style={{display:'block',marginTop:10}}>{lang==='hi-IN'?'Hindi':'English (India)'}
+ {list.length?<select aria-label={lang} defaultValue={preferred[lang]||''} onChange={e=>{preferred[lang]=e.target.value}} style={{width:'100%'}}>
+ <option value="">Auto · {list[0].name}</option>
+ {list.map(v=><option key={v.voiceURI||v.name}>{v.name}</option>)}</select>:<small> No Indian voice detected. Using browser default.</small>}</label>
+ })}
+ <small>Changes apply to the next reply in this tab.</small></details></>
+}
+let speaker='priya',active=null,status='Ready'
+const listeners=new Set()
+function report(label){
+ status=label
+ for(const update of listeners)update(label)
+}
+export function stopVoice(){
+ const old=active
+ active=null
+ old?.stop()
+ window.speechSynthesis?.cancel()
+}
+export function playVoice(msg,lang,ended,failed){
+ stopVoice()
+ const text=pronounce(msg,lang)
+ const controller=new AbortController()
+ let audio,url,timer,utterance
+ function release(){
+  clearTimeout(timer)
+  if(audio){audio.onended=audio.onerror=null;audio.pause();audio=null}
+  if(url){URL.revokeObjectURL(url);url=null}
+  if(utterance)utterance.onend=utterance.onerror=null
  }
- const voice=voices.filter(v=>rank(v)>=40).sort((a,b)=>rank(b)-rank(a))[0]
- if(voice)out.voice=voice
- out.lang=lang;out.rate=.94;out.pitch=1;engine.speak(out)
+ const job={stop(){controller.abort();release()}}
+ active=job
+ function finish(callback){
+  if(active!==job)return
+  active=null;release();callback?.()
+ }
+ function fallback(reason){
+  if(active!==job||utterance)return
+  release()
+  report('Device voice'+(reason?' · '+reason:''))
+  try{
+   const engine=window.speechSynthesis
+   const choices=indianVoices(engine.getVoices?.()||[],lang)
+   const voice=choices.find(v=>v.name===preferred[lang])||choices[0]
+   utterance=new SpeechSynthesisUtterance(text)
+   if(voice)utterance.voice=voice
+   utterance.onend=()=>finish(ended)
+   utterance.onerror=()=>finish(failed)
+   utterance.lang=lang
+   utterance.rate=lang==='hi-IN'?0.93:0.96
+   engine.speak(utterance)
+  }catch{finish(failed)}
+ }
+ if(speaker==='device'||text.length>600)return fallback('')
+ const name=speaker
+ report('Preparing AI voice…')
+ async function run(){
+  const r=await fetch('/voice/speak',{method:'POST',headers:{'Content-Type':'application/json'},
+   signal:controller.signal,body:JSON.stringify({text,language:lang,speaker:name})})
+  if(!r.ok)return fallback(({503:'key missing',424:'check API key',429:'rate limit'})[r.status]||'AI unavailable')
+  const blob=await r.blob()
+  if(active!==job)return
+  url=URL.createObjectURL(blob)
+  audio=new Audio(url)
+  audio.onended=()=>finish(ended)
+  audio.onerror=()=>fallback('audio unavailable')
+  await audio.play()
+  if(active!==job||!audio)return
+  clearTimeout(timer)
+  report('Sarvam AI · '+name[0].toUpperCase()+name.slice(1))
+ }
+ timer=setTimeout(()=>{controller.abort();fallback('timeout')},8500)
+ run().catch(()=>fallback('AI unavailable'))
 }
 export const atmosphereCSS=`
 .voiceLine,.voiceLine button,.waves,.climate,.climate strong{display:flex;align-items:center;gap:8px}

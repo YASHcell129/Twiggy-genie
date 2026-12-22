@@ -1,0 +1,9 @@
+# Twiggy Genie Indian AI speech
+
+Stop the old Node server. Extract the zip outside the project. From the project root run the extracted setup-voice.mjs with Node 24. It backs up replaced sources in your home folder, copies the complete files and tests with fake audio. NEW_TWIGGY_VOICE_KEY in the installer's environment optionally updates SARVAM_API_KEY in the project .env. Leave empty to retain the existing key. Never commit .env. Use the hosting provider's secret settings for deployment.
+
+Use npm start, reload the page and sign in. Open Talk to Genie and try “paneer do add karo”, “make it three”, “check out karo”. Check for Sarvam AI · Priya after playback starts. Indian voice settings changes the next response. Device only avoids sending future replies to Sarvam. Voice playback uses authenticated /voice/speak. GET /voice/status confirms configuration only. The browser still handles recognition. The server sends only the spoken reply text and synthesis options to Sarvam. Replies may include dish names, prices or order information. Provider charges may apply. No audio files are stored by this app.
+
+The server selects Bulbul v3 at 24 kHz, pace 0.96. The per-process limits are 15 requests per user and 50 overall per minute. Replies over 600 characters and failed requests fall back to device speech. Check provider usage and spending limits before public deployment. If pausing during an active cart request, check the cart when resuming. Checkout still requires on-screen confirmation.
+
+Tests use in-memory databases and simulated provider/audio interfaces. For a live check, allow audio and microphone use on localhost or HTTPS and listen for both languages. If the voice label reports a missing or invalid key, check server configuration and restart. If rate limited, check quota.

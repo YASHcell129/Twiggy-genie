@@ -1,3 +1,5 @@
+import {installTts} from './tts.mjs'
+import {installNotifications} from './notifications.mjs'
 import {installGroup} from './group.mjs'
 import {installPicks} from './picks.mjs'
 import express from 'express'
@@ -26,6 +28,8 @@ const schemas={
 }
 const profile=z.object({diet:z.enum(['veg','nonveg','jain','eggetarian']),city:z.enum(cities),budget:z.number().positive().default(500),allergens:z.array(str).default([]),address:t,lat:z.number().min(-90).max(90).optional(),lng:z.number().min(-180).max(180).optional()})
 install(app,profile)
+installTts(app)
+installNotifications(app,db)
 installPicks(app)
 installGroup(app)
 app.get('/shield',(req,res)=>res.json(run(req.uid,'shield',{})))
@@ -73,7 +77,7 @@ app.post('/mcp',async(req,res)=>{
 })
 app.all('/mcp',(req,res)=>res.sendStatus(405))
 app.post('/chat',async(req,res)=>{
- const result=await chat(req.uid,req.token,str.parse(req.body.text),port,req.body.checkout)
+ const result=await chat(req.uid,req.token,str.parse(req.body.text),port,req.body.checkout,req.body.handsFree===true,req.body.voiceLocale)
  if(!req.body.stream)return res.json(result)
  res.type('application/x-ndjson')
  for(const word of result.message.split(' ')){

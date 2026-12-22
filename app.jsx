@@ -1,4 +1,7 @@
-import {VoiceSwitch,playVoice,speakResult} from './Atmosphere.jsx'
+import {hinglish} from './speech.mjs'
+import GenieTalk,{TalkButton} from './GenieTalk.jsx'
+import {useInbox,Inbox,AlertBell,Popup} from './Inbox.jsx'
+import {VoiceSwitch,stopVoice,playVoice,speakResult} from './Atmosphere.jsx'
 import Studio,{Dock,studioNames} from './Studio.jsx'
 import {Orders,Tracker,Thinking,Gateway,Summary} from './Delivery.jsx'
 import React,{useState,useEffect,useRef} from 'react'
@@ -78,6 +81,7 @@ function Auth({opts,act,error,busy,refresh}){
 }
 function App(){
  const [opts,O]=useState(),[user,U]=useState(),[busy,B]=useState(false),[err,E]=useState('')
+ const inbox=useInbox(api,!!user)
  const [history,H]=useState([]),[text,T]=useState(''),[partial,P]=useState(''),[live,R]=useState([])
  const [method,select]=useState('Demo UPI'),[pending,Q]=useState(''),[tab,sort]=useState('Recommended')
  const [panel,S]=useState(''),[listening,V]=useState(false)
@@ -92,9 +96,9 @@ function App(){
  if(performance.getEntriesByType('navigation')[0]?.type!=='reload')S('party')
  },[user])
  const voiceEnabled=useRef(false)
- useEffect(()=>{window.speechSynthesis?.getVoices?.()},[])
+ useEffect(()=>{window.speechSynthesis?.getVoices?.();return stopVoice},[])
  function toggleVoice(){
- window.speechSynthesis?.cancel()
+ stopVoice()
  voiceEnabled.current=!speak
  W(!speak)
  }
@@ -184,12 +188,20 @@ function App(){
  await refresh()
  })
  }
+ async function talkTurn(command,raw,voiceLocale){
+ const result=await api('/chat',{text:command,handsFree:true,voiceLocale})
+ H(h=>[...h,{...result,text:raw}])
+ if(result.language)A(result.language)
+ if(result.items)sort('Recommended')
+ await refresh()
+ return result
+ }
  function voice(){
  const v=new Speech()
- window.speechSynthesis?.cancel();v.lang=lang
+ stopVoice();v.lang=lang
  v.onstart=()=>V(true)
  v.onend=()=>V(false)
- v.onresult=e=>{const t=e.results[0][0].transcript;if(speak)ask(t);else T(t)}
+ v.onresult=e=>{const t=e.results[0][0].transcript;if(speak)ask(t,hinglish(t));else T(hinglish(t))}
  v.onerror=e=>E('Microphone: '+e.error)
  v.start()
  }
@@ -206,6 +218,7 @@ function App(){
  return <main>
  <header><Brand/><button onClick={()=>open('profile')}><MapPin/>{p.city}</button>
  <button onClick={()=>open('history')}><History/>{live.length?"Track orders":"Orders"} {live.length>0&&"("+live.length+")"}</button>
+ <AlertBell {...{inbox,open}}/>
  <button onClick={()=>open('profile')}><i>{(p.name||p.city)[0]}</i>Profile</button>
  <button title="Sign out" aria-label="Sign out" onClick={()=>act(async()=>{await api('/auth/logout',{});sessionStorage.removeItem('twiggy.party');location.reload()})}><LogOut/></button></header>
  <div className="layout">
@@ -216,6 +229,7 @@ function App(){
  {!history.length&&<p>Pick a craving. I’ll check your diet, budget and delivery time.</p>}
  </div><Feast/></div>
  <div className="tools"><button onClick={()=>open('profile')}><Salad/>{diets[p.diet]}</button><button onClick={()=>open('profile')}><Wallet/>₹{p.budget} budget</button><button onClick={()=>open('profile')}><SlidersHorizontal/>{p.allergens.length} exclusions</button></div>
+ <TalkButton disabled={busy||listening} start={()=>{stopVoice();open('talk')}}/>
  <Dock open={open} busy={busy}/>
  {!history.length&&<><h3>What sounds good?</h3><div className="ideas">{[['Paneer & Chinese','Mix two cuisines',Utensils],['Spicy veg','Something hot',Flame],['Paneer','A comfort classic',Salad]].map(([t,sub,Icon])=><button key={t} disabled={busy} onClick={()=>ask(t)}><i><Icon/></i><b>{t}</b><p>{sub}</p></button>)}</div></>}
  {history.map((h,j)=><div className="turn" key={j}>
@@ -261,8 +275,12 @@ function App(){
  </aside></div>
  {!panel&&err&&<div className="toast" onClick={()=>E('')}>{message}</div>}
  <button className="mobile" onClick={()=>cart.current.scrollIntoView()}><ShoppingBag/> ₹{c.total}</button>
+ {!panel&&<Popup {...{inbox,open}}/>}
  <dialog ref={dialog} onCancel={e=>{e.preventDefault();dismiss()}}>
  <button className="close" aria-label="Close" disabled={busy} onClick={dismiss}><X/></button>
+ {['history','balances','success','party'].includes(panel)&&inbox.toast&&<div className="nfInline" role="status"><strong>{inbox.toast.title}</strong><div>{inbox.toast.message}</div></div>}
+ {panel==='talk'&&<GenieTalk lang={lang} turn={talkTurn} total={c.total} close={()=>S('')} review={()=>S('confirm')}/>}
+ {panel==='notifications'&&<Inbox {...{inbox,open}}/>}
  {studioNames.includes(panel)&&<Studio key={panel} mode={panel} {...{user,api,act,refresh,busy}} close={()=>{S('');H([])}}/>}
  {panel==='profile'&&<form onSubmit={e=>{e.preventDefault();const data=formData(e.target);act(async()=>{await api('/profile',data);await refresh();H([]);S('')})}}>
  <h2>Your preferences</h2><p>Saving resets suggestions and checkout confirmation. Empty your cart to change diet, city or allergies.</p>

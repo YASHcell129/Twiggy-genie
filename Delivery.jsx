@@ -1,6 +1,6 @@
 import DeliveryMap from './DeliveryMap.jsx'
 import React,{useEffect,useState} from 'react'
-import {Check,ReceiptText,ChefHat,Bike,Home,MapPin,CookingPot,Search,Wallet,CreditCard,ShieldCheck,ArrowRight,RotateCcw} from 'lucide-react'
+import {ReceiptText,Check,ChefHat,Bike,Home,MapPin,CookingPot,Search,Wallet,CreditCard,ShieldCheck,ArrowRight,RotateCcw} from 'lucide-react'
 const steps=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED']
 const labels=['Order received','Kitchen confirmed','Preparing your meal','On the way','Delivered']
 const icons=[ReceiptText,ChefHat,CookingPot,Bike,Home]
@@ -26,7 +26,7 @@ export function Tracker({order,offset=0}){
  return <div className="tracker">
  <small>SIMULATED DELIVERY · #{order.order_id.slice(0,8).toUpperCase()}</small>
  {!order.cancelled?<><DeliveryMap {...{order,offset,index}}/>
- <div className="line"><h3><Icon/> {labels[index]}</h3>{index<4&&<b>~{Math.ceil(order.eta*(60-elapsed)/60)} min</b>}</div>
+ <div className="line"><h3><Icon/> {index===2&&elapsed>=40?'Packed and ready':labels[index]}</h3>{index<4&&<b>~{Math.ceil(order.eta*(60-elapsed)/60)} min</b>}</div>
  <div className="timeline">{steps.map((x,i)=><div title={labels[i]} className={index>=i?'done':''} key={x}/>)}</div>
  <p>{index<4?'Fast demo · '+Math.ceil(60-elapsed)+'s until delivery':'Enjoy your meal!'}</p>
  <div className="partner"><i style={{animation:index===2?'simmer .7s infinite alternate':'none'}}><Icon/></i><div><b>{order.rider||'Genie rider'}</b><p>{index===2?"Heading to pickup":index===3?"Delivering your order":index===4?"Delivery complete":"Assigned rider"}</p></div></div></>:<h3>Cancelled</h3>}
