@@ -6,6 +6,7 @@ db.exec('CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,
 const load=name=>JSON.parse(readFileSync('data/twiggy_genie_v1/'+name+'.json'))
 export const restaurants=load('restaurants').map(({description,...r})=>r)
 const dishes=load('dishes'), byId=new Map(dishes.map(d=>[d.id,d]))
+export const names=[...new Set(dishes.map(d=>d.name.toLowerCase().split(' (')[0]))].sort((a,b)=>b.length-a.length)
 export const cities=[...new Set(restaurants.map(r=>r.city))]
 export const allergies=[...new Set(dishes.flatMap(d=>d.allergens))]
 const rad=x=>x*Math.PI/180
@@ -41,7 +42,8 @@ export function run(uid,name,x){
  const total=items.reduce((a,d)=>a+d.quantity*d.price,0)
  check(total<=p.budget,'Above profile budget. Choose a cheaper option.')
  check(total<=(s.cartLimit??Infinity),'Above requested budget')
- return {items,total,eta:Math.max(0,...items.map(d=>d.eta))}
+ const stops=new Set(items.map(i=>i.restaurant_id)).size
+ return {items,total,eta:Math.max(0,...items.map(d=>d.eta))+Math.max(0,stops-1)*5}
  }
  if(['search_restaurants','get_menu'].includes(name)){
  const matches=[]
@@ -52,8 +54,18 @@ export function run(uid,name,x){
  if(m.price>Math.min(p.budget,x.max_price??Infinity)||m.eta>x.max_eta||m.restaurant_rating<x.min_rating||m.spice_level<x.min_spice||m.spice_level>x.max_spice||x.veg&&m.veg_type!=='veg'||x.jain&&!m.jain_friendly||x.exclude?.some(a=>m.allergens.includes(a.trim().toLowerCase().replace(/[ -]+/g,'_').replace(/s$/,'')))||!m.cuisine.toLowerCase().includes(x.cuisine?.toLowerCase()||'')||![m.name,m.cuisine].some(v=>v.toLowerCase().includes(x.query?.trim().toLowerCase()||'')) && m.restaurant.toLowerCase()!==x.query?.trim().toLowerCase())continue
  matches.push(m)
  }
- const items=matches.sort((a,b)=>b.rating-a.rating||a.price-b.price).slice(0,name==='get_menu'?25:12)
+ const items=matches.sort((a,b)=>(x.sort==='price'?a.price-b.price:x.sort==='eta'?a.eta-b.eta:0)||b.rating-a.rating||a.price-b.price).slice(0,name==='get_menu'?25:x.all_matches?matches.length:12)
  return {items,restaurants:local.filter(r=>items.some(i=>i.restaurant_id===r.id)),estimated:p.lat==null}
+ }
+ if(name==='restore_order'){
+ check(!Object.keys(s.cart).length,'Empty the current cart first.')
+ const source=s.orders.find(o=>o.order_id===x.order_id)
+ check(source,'No matching order')
+ for(const d of source.items)s.cart[d.id]=d.quantity
+ delete s.cartLimit
+ const result=cart()
+ s.preview=null;save(uid,s)
+ return result
  }
  if(name==='view_cart')return cart()
  if(name==='add_to_cart'){
@@ -72,7 +84,7 @@ export function run(uid,name,x){
  s.cartLimit=Math.min(s.cartLimit??p.budget,x.max_total??p.budget)
  }
  const c=cart()
- check(new Set(c.items.map(i=>i.restaurant_id)).size<=1,'Clear cart before switching restaurants')
+
  check(c.total<=(x.max_total??Infinity),'Above requested budget')
  s.preview=null;save(uid,s);return c
  }
@@ -88,10 +100,11 @@ export function run(uid,name,x){
  if(!v.asked){v.asked=true;save(uid,s);return {ask_again:true}}
  check(x.confirm_again,'Confirm again above ₹2000')
  }
- s.orders.unshift({...c,order_id:randomUUID(),time:now});s.cart={};delete s.cartLimit;s.preview=null;save(uid,s)
+ const order_id=randomUUID()
+ s.orders.unshift({...c,order_id,time:now,destination:p.address||p.city,rider:['Aman','Kavya','Rohan','Meera','Dev'][parseInt(order_id.slice(0,2),16)%5],method:v.method||'Simulation'});s.cart={};delete s.cartLimit;s.preview=null;save(uid,s)
  }
  const o=s.orders.find(o=>!x.order_id||o.order_id===x.order_id)
  check(o,'No matching order')
  if(name==='cancel_order'){check(['PLACED','ACCEPTED'].includes(status(o)),'Cancellation window closed');o.cancelled=true;save(uid,s)}
- return {...o,status:status(o)}
+ const {destination,...summary}=o;return {...summary,status:status(o)}
 }
