@@ -1,3 +1,4 @@
+import {TrackButton,TrackingSheet,mobileTrackingCSS} from './MobileTracking.jsx'
 import {Builder,Compare,Savings,Spending,Rail,Card,Shelf,parseMeal} from './Kitchen.jsx'
 import {hinglish} from './speech.mjs'
 import GenieTalk,{TalkButton} from './GenieTalk.jsx'
@@ -312,11 +313,13 @@ function App(){
  <button className="primary" disabled={!c.total||busy} onClick={()=>ask('preview')}>Review order <ArrowRight/></button>
  <p>Simulated delivery · ETA from city centre</p>
  </aside></div>
+ <style>{mobileTrackingCSS}</style>
+ <TrackButton {...{live,offset,open}}/>
  <nav className="bottomNav"><button onClick={()=>show('home')}><ChefHat/>Home</button><button onClick={()=>show('explore')}><Utensils/>Explore</button><button onClick={()=>open('talk')}><Mic/>Talk</button><button onClick={()=>open('party')}><Salad/>Group</button><button onClick={()=>cart.current.scrollIntoView()}><ShoppingBag/>₹{c.total}</button></nav>
  {!panel&&err&&<div className="toast" onClick={()=>E('')}>{message}</div>}
  <button className="mobile" onClick={()=>cart.current.scrollIntoView()}><ShoppingBag/> ₹{c.total}</button>
  {!panel&&<Popup {...{inbox,open}}/>}
- <dialog className={panel==='talk'?'voiceScreen':''} ref={dialog} onCancel={e=>{e.preventDefault();dismiss()}}>
+ <dialog className={panel==='talk'?'voiceScreen':panel==='tracking'?'tripSheet':''} aria-labelledby={panel==='tracking'?'trackingTitle':undefined} ref={dialog} onCancel={e=>{e.preventDefault();dismiss()}}>
  <button className="close" aria-label="Close" disabled={busy} onClick={dismiss}><X/></button>
  {['history','balances','success','party'].includes(panel)&&inbox.toast&&<div className="nfInline" role="status"><strong>{inbox.toast.title}</strong><div>{inbox.toast.message}</div></div>}
  {Extra&&<Extra k={k} draft={draft}/>}
@@ -327,6 +330,7 @@ function App(){
  <h2>Your preferences</h2><p>Saving resets suggestions and checkout confirmation. Empty your cart to change diet, city or allergies.</p>
  <Fields opts={opts} p={p}/>
  {!!c.total&&<label className="override"><input type="checkbox" name="changeCartLimit"/> Apply new budget to this cart too (replaces ₹{cap} limit)</label>}<button disabled={busy} className="primary">Save changes <Check/></button></form>}
+ {panel==='tracking'&&<TrackingSheet {...{live,offset}}/>}
  {panel==='history'&&<Orders {...{user,act,api,refresh,busy,offset}} close={()=>{S('');H([])}}/>}
  {panel==='confirm'&&<><h2>Review your order</h2><p>{p.address} · ~{c.eta} min</p><Summary basket={c}/>
  <button className="primary" disabled={busy} onClick={()=>S('gateway')}>Continue to demo payment · ₹{c.total}</button></>}
@@ -334,7 +338,7 @@ function App(){
  {['confirm','gateway'].includes(panel)&&<button disabled={busy} onClick={dismiss}>Back to cart</button>}
  {panel==='processing'&&<div role="status" className="processing"><i/><h2>Processing demo payment…</h2><p>No real charge</p></div>}
  {panel==='success'&&<div className="success"><i><Check/></i><h2>Order placed!</h2><p>Demo payment successful · ₹{user.orders[0]?.total}</p>
- <button className="primary" disabled={busy} onClick={()=>S('history')}>Track delivery</button></div>}
+ <button className="primary" disabled={busy} onClick={()=>S(matchMedia('(max-width:900px)').matches?'tracking':'history')}>Track delivery</button></div>}
  {message}</dialog></main>
 }
 createRoot(document.getElementById('root')).render(<App/>)
