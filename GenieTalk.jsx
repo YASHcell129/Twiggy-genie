@@ -1,3 +1,4 @@
+import Meter from "./Meter.jsx"
 import {reviewIntent,hinglish,language,normalize,intent} from './speech.mjs'
 import React,{useState,useEffect,useRef} from 'react'
 import {AudioLines,MicOff,Mic,PhoneOff} from 'lucide-react'
@@ -18,7 +19,7 @@ function command(q){
  if(/^(?:track (?:my )?order|where is my order|order status|order kaha hai|मेरा ऑर्डर कहां है)$/.test(q))return 'track'
  return q
 }
-export default function GenieTalk({lang,turn,close,review,total}){
+export default function GenieTalk({basket,lang,turn,close,review,total}){
  const [phase,P]=useState('Starting'),[heard,H]=useState(''),[reply,R]=useState(''),[choices,C]=useState([]),[problem,E]=useState('')
  const controls=useRef({})
  useEffect(()=>{
@@ -138,7 +139,7 @@ export default function GenieTalk({lang,turn,close,review,total}){
  v.start()
  }catch{pause('Could not open microphone. Check permissions and resume.')}
  }
- controls.current={pause,quit,resume(){
+ controls.current={pause,quit,interrupt(){silence();listen()},repeat(){silence();speak(last)},resume(){
  if(pending){E('Please wait for the current request.');return}
  paused=false;E('');empty=0;listen()
  }}
@@ -153,12 +154,14 @@ export default function GenieTalk({lang,turn,close,review,total}){
  const paused=phase==='Paused'
  return <div className="hands" data-phase={phase}>
  <h2>Talk to Genie</h2>
- <div className="aurora"><div>{[12,26,39,20,34,22,11].map((height,i)=><span key={i} style={{height,animationDelay:-i*.13+'s'}}/>)}</div></div>
+ <Meter phase={phase}/>
  <strong role="status">{phase}</strong>
  {heard&&<p className="heard">You · {heard}</p>}
  {problem?<p role="alert">{problem}</p>:choices.length>0&&reply.startsWith('1.')?<div className="spokenMenu">{choices.map((d,i)=><div className="line" key={d.id}><b>{i+1}. {d.name}</b> <span style={{whiteSpace:"nowrap"}}>₹{d.price}</span></div>)}<small>Say a number, “more options” or another dish.</small></div>:<p>{reply}</p>}
- <b>Cart · ₹{total}</b>
+ <div className="voiceCart"><b>Cart · ₹{total}</b>{basket?.items.map(d=><p key={d.id}>{d.quantity} × {d.name}</p>)}</div>
  <div className="handsActions">
+ {phase==="Speaking"&&<button onClick={()=>controls.current.interrupt()}>Interrupt</button>}
+ {phase==="Listening"&&<button onClick={()=>controls.current.repeat()}>Repeat</button>}
  {phase!=='Unavailable'&&<button onClick={()=>paused?controls.current.resume():controls.current.pause()}>{paused?<Mic/>:<MicOff/>}{paused?'Resume':'Pause'}</button>}
  <button onClick={()=>controls.current.quit()}><PhoneOff/>End</button></div>
  <VoiceSettings/>

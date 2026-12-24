@@ -7,15 +7,15 @@ export const studioNames=Object.keys(tabs)
 export function Dock({open,busy}){
  return <nav className="dock" aria-label="Genie features"><style>{css+atmosphereCSS}</style>{studioNames.map(k=>{
  const [label,Icon]=tabs[k]
- return <button disabled={busy} key={k} onClick={()=>open(k)}><Icon/>{label}</button>
+ return <button aria-label={label} title={label} disabled={busy} key={k} onClick={()=>open(k)}><Icon/>{label}</button>
  })}</nav>
 }
 function Group({api,act,busy,refresh,close}){
  const [g,G]=useState(null),[filter,F]=useState(''),[copied,C]=useState(false)
  const key=sessionStorage.getItem('twiggy.party')
- function go(action,dish){
+ function go(action,dish,extra={}){
  act(async()=>{
- const r=await api('/party',{action,key:g?.key||key||undefined,dish,version:g?.version})
+ const r=await api('/party',{action,live:true,...extra,key:g?.key||key||undefined,dish,version:g?.version})
  G(r);C(false)
  sessionStorage.setItem('twiggy.party',r.key)
  if(action==='finish'){await refresh();close()}
@@ -29,22 +29,34 @@ function Group({api,act,busy,refresh,close}){
  const r=await api('/party',{action:'read',key:g.key})
  if(active)G(old=>({...old,...r}))
  }catch{if(active){clearInterval(timer);G(null)}}
- },4000)
+ },1800)
  return ()=>{active=false;clearInterval(timer)}
  },[g?.key,g?.closed,busy])
- if(!g)return <><p>Invite up to seven people in your city. Anyone with the link can sign in and join for 24 hours. Your profile name and dish choices will be visible to the table.</p>
+ if(!g)return <><p>Invite up to seven people in your city. Anyone with the link can sign in and join for 24 hours. Your name, dish choices, votes and seat limit are visible to the table.</p>
  {key&&<button className="primary" disabled={busy} onClick={()=>go('join')}>Open saved table</button>}
  <button disabled={busy} onClick={()=>go('create')}>Start a new table</button></>
+ const me=g.seats.find(s=>s.mine)
  const link=location.origin+'/?party='+g.key
  return <><b>{g.city} · {g.seats.length}/8 seats</b>
  {!g.closed&&<><input aria-label="Invite link" readOnly value={link} onFocus={e=>e.target.select()}/>
  <button onClick={()=>act(async()=>{await navigator.clipboard.writeText(link);C(true)})}><Copy/>{copied?'Copied':'Copy invite link'}</button></>}
  <p>Split by items · The host pays the demo total. Track your share in Balances after checkout.</p>
+ {!g.closed&&<div className="room">
+ <div className="line"><b>● Live table</b><span>{g.seats.filter(s=>s.ready).length} ready</span></div>
+ {g.activity?.slice(0,3).map((a,i)=><p key={i}>{a.text}</p>)}
+ <form onSubmit={e=>{e.preventDefault();go('limit',undefined,{limit:Number(e.target.elements.limit.value)})}}><label>My spending limit (₹)<input name="limit" type="number" required min="1" defaultValue={me.limit}/></label><button disabled={busy}>Save limit</button></form>
+ <label>Vote for a restaurant<select value={me.vote||''} onChange={e=>go('vote',undefined,{restaurant:e.target.value})} disabled={busy}><option value="" disabled>Choose a restaurant</option>{[...new Set(g.choices.map(d=>d.restaurant))].map(r=><option key={r}>{r}</option>)}</select></label>
+ <button className="primary" disabled={busy} onClick={()=>go('resolve')}>Find a meal for everyone</button>
+ <p>Checks each seat against its profile, the host’s restrictions and both budgets. Votes influence ranking. Each person accepts their own suggestion.</p></div>}
  {g.seats.map(s=><div className="tile" key={s.seat}><div className="line"><b>{s.name}{s.seat===0&&s.name!=='Host'?' · Host':''}{s.mine?' (you)':''}</b><b>₹{s.total}</b></div>
+ <small><i>{s.name[0]}</i>{s.ready?'Ready':'Choosing'} {s.limit&&' · Limit ₹'+s.limit} {s.vote&&' · Vote: '+s.vote}</small>
+ {s.suggestion&&!g.closed&&<div className="proposal"><b>{s.suggestion.name} · ₹{s.suggestion.price}</b><p>{s.suggestion.restaurant} · {s.suggestion.allergens.join(', ')||'No listed allergens'}</p>
+ {s.mine&&<button disabled={busy} onClick={()=>go('accept',s.suggestion.id)}>{s.items.length?'Replace my items':'Accept suggestion'}</button>}</div>}
  {s.items.map((d,i)=><div className="line" key={i}>{d.name} · ₹{d.price}{s.mine&&!g.closed&&<button aria-label={'Remove '+d.name} disabled={busy} onClick={()=>go('remove',d.id)}><Minus/></button>}</div>)}</div>)}
  <b>Table total ₹{g.total} / ₹{g.cap}</b>
  {g.closed?<p>Basket transferred to the host for review. Check Balances once the host places the order.</p>:<>
- {g.isHost&&<button className="primary" disabled={!g.total||busy} onClick={()=>go('finish')}>Close table & move to my cart</button>}
+ <button disabled={busy} onClick={()=>go('ready')}>{me.ready?'Edit my choices':'I’m ready'}</button>
+ {g.isHost&&<button className="primary" disabled={!g.total||busy||(g.live&&!g.seats.every(s=>s.ready))} onClick={()=>go('finish')}>Close table & move to my cart</button>}
  <p>Options match your profile and the host’s. Each person should check their own portion.</p>
  <input placeholder="Find a dish…" value={filter} onChange={e=>F(e.target.value)}/>
  <div className="foodlist">{g.choices.filter(d=>d.name.toLowerCase().includes(filter.trim().toLowerCase())).map(d=><button className="line" disabled={busy} key={d.id} onClick={()=>go('add',d.id)}><span>{d.name} · ₹{d.price}<small>{d.restaurant} · {d.allergens.join(', ')||'No listed allergens'}</small></span><Plus/></button>)}</div></>}

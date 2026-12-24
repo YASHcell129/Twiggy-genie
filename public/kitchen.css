@@ -1,0 +1,95 @@
+.kitchen{width:min(1530px,96%);--red:#bd421f}
+body:has(.kitchen){background:#fffaf6}
+.kitchen header{min-height:74px;margin-bottom:20px}
+.kitchen .layout{grid-template-columns:185px minmax(0,1fr) clamp(284px,23vw,350px);gap:22px}
+.rail{display:grid;gap:4px;position:sticky;top:14px;max-height:96dvh;overflow:auto;font-size:14px;scrollbar-width:thin}
+.rail hr{width:90%;border:0;border-top:1px solid #eddbcc}
+.rail .dock{display:grid;gap:4px}
+.rail button,.rail .dock button{background:none;color:#694e45;padding:12px 13px;gap:13px;justify-content:flex-start;font-size:14px}
+.rail .selected,.rail button:hover,.rail .dock button:hover{background:#ffe4d2;color:#a93516}
+.rail>button:first-child{color:#987567;font-size:12px;text-transform:uppercase;letter-spacing:2px}
+.slim .layout{grid-template-columns:56px minmax(0,1fr) clamp(284px,23vw,350px)}
+.slim .rail button{font-size:0;gap:0}
+.kitchen .hero{border-radius:26px;grid-template-columns:58% 42%;padding:10px 3% 10px 5%;background:radial-gradient(circle at 78% 42%,#fff1c9 0%,transparent 36%),linear-gradient(115deg,#ffe5d3,#ffac81)}
+.kitchen .hero .feast{height:242px}
+.kitchen .hero h1{font-size:clamp(38px,4vw,66px);line-height:1.01;margin:10px 0;overflow-wrap:anywhere}
+.kitchen .hero .genieLaunch{margin:6px 0}
+.kitchen .compact .feast{height:142px}
+.kitchen .compact h1{font-size:38px}
+.kitchen .tools{margin:15px 0 10px;font-size:13px;gap:6px}
+.kitchen .tools button{padding:6px 11px}
+.kitchen .voiceLine{flex-direction:row-reverse;margin:0 0 6px}
+.kitchen .ask{border-radius:18px}
+.kitchen aside{padding:20px;box-shadow:0 8px 40px #80351909}
+.kitchen .shelf{margin:28px 0}
+.shelf .line>button,.deal,.room button:not(.primary),.kitchen .proposal button{color:#af3d1f}
+.shelf input{margin-top:14px}
+.chipRow{display:flex;gap:7px;overflow:auto;scrollbar-width:thin;padding:12px 0}
+.chipRow button,.sort button{border:1px solid #eeded2;border-radius:40px;background:white;white-space:nowrap;padding:7px 14px;font-size:13px}
+.chipRow button[aria-pressed=true]{color:white;background:#42291f}
+.catalog,.kitchen .cards{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.foodCard{position:relative;display:flex;flex-direction:column;border-radius:20px;background:white;border:1px solid var(--edge);overflow:hidden;transition:.26s;box-shadow:0 5px 15px #65331606}
+.foodCard:hover{box-shadow:0 8px 26px #80351919;transform:translateY(-3px)}
+.photo{position:relative;aspect-ratio:1.62;overflow:hidden}
+.photo>div{position:absolute;top:50%;width:100%;aspect-ratio:1;background:url('/menu.png') 0 0/404% 404%;transform:translateY(-50%);transition:transform .5s}
+.foodCard:hover .photo>div{transform:translateY(-50%) scale(1.07)}
+.kitchen .foodCard button{padding:6px;flex-direction:row;align-items:center;background:none;border:0;box-shadow:none;color:var(--red);justify-content:center;border-radius:11px}
+.kitchen .foodCard .love{position:absolute;top:10px;right:10px;border-radius:50%;background:#fffcf4ef}
+.foodInfo{display:flex;flex-direction:column;gap:6px;flex:1;padding:13px}
+.kitchen .foodInfo p,.foodInfo details,.foodInfo .line{font-size:12px;line-height:1.45;color:#71584d;margin:0}
+.foodInfo small{font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:#297645}
+.foodInfo small:not(.veg){color:#a93516}
+.foodInfo h3{font-size:16px;line-height:1.3}
+.foodInfo summary,.hands summary{cursor:pointer}
+.foodInfo .line>b{white-space:nowrap}
+.foodInfo .foodPrice{margin-top:auto;padding-top:8px;gap:4px}
+.foodPrice>b{font-size:18px;color:var(--ink);margin-right:auto}
+.kitchen .foodCard .addDish,.kitchen .foodCard button[aria-pressed=true],.kitchen aside .deal,.proposal{background:#ffebdc;padding:8px 12px;color:#af3d1f}
+.foodInfo svg{width:16px;height:16px}
+.kitchen .foodCard .step{gap:3px}
+.fine{font-size:12px;margin-top:14px}
+.kitchen .newPanel,.room{display:grid;gap:15px;clear:both}
+.room,.proposal{border-radius:16px;padding:15px;background:#fff3e9}
+.room form{grid-template-columns:1fr auto}
+.compareBox{display:grid;gap:7px;align-content:start}
+.compareBox .photo{border-radius:15px}
+.bars{display:flex;align-items:flex-end;gap:8px}
+.bars button{display:grid;flex:1;font-size:12px;padding:4px}
+.bars span{background:#ffc198;width:100%;border-radius:7px}
+.bars button[aria-pressed=true] span{background:var(--red)}
+.flying{position:fixed;top:0;left:0;z-index:40;pointer-events:none}
+@media(max-width:1240px){.catalog,.kitchen .cards{grid-template-columns:repeat(2,minmax(0,1fr))}.kitchen .layout{gap:12px}.kitchen .hero .genieLaunch span{display:none}}
+@media(max-width:1080px){.kitchen .layout{grid-template-columns:1fr 287px}.rail,.rail .dock{display:flex;position:static;grid-column:1/-1;overflow:auto;white-space:nowrap;scrollbar-width:thin;margin:0}.rail>button:first-child,.rail hr{display:none}.rail .dock{display:contents}.slim .rail button{font-size:14px;gap:8px}}
+@media(max-width:900px){.kitchen .layout{grid-template-columns:minmax(0,1fr)}.kitchen header{margin-bottom:5px}.kitchen .hero .feast{height:180px}.kitchen .hero h1{font-size:clamp(26px,6vw,41px)}.kitchen .rail button{font-size:12px;padding:8px}.kitchen .hero .genieLaunch{font-size:12px;padding:8px 10px}.kitchen .mobile{bottom:10px}.kitchen .ask{bottom:56px}.kitchen .tools button{font-size:11px}.kitchen .tools svg{width:13px}.foodInfo{padding:10px}.catalog,.kitchen .cards{gap:8px}.kitchen .foodCard .addDish{padding:6px;gap:1px}.foodInfo .foodPrice{flex-wrap:wrap}.kitchen .shelf h2{font-size:27px}.kitchen .voiceLine{justify-content:start}.kitchen .hero .feast span{font-size:74px}.kitchen .compact .feast{height:120px}}
+.rail button,.chipRow button{flex:none}
+.rail button{width:100%}
+@media(max-width:1080px){.rail button{width:auto}.rail{padding-bottom:4px}}
+.kitchen .voiceScreen{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;margin:0;border-radius:0;background:radial-gradient(ellipse at top,#ffe0c6,transparent 65%),#fffaf4;overflow:auto}
+.voiceScreen .close{position:sticky;top:0;z-index:4;background:white}
+.voiceScreen .hands{width:min(100%,650px);margin:auto;min-height:87dvh;align-content:center;gap:17px}
+.voiceScreen .aurora{width:clamp(160px,26vh,260px);height:auto;aspect-ratio:1;background:#fff6;box-shadow:0 0 70px #ef895e70,inset 0 0 24px #fff}
+.voiceScreen .aurora div{width:76%;height:76%}
+.voiceScreen .aurora span{transform-origin:center;transition:height .1s}
+.voiceScreen .hands>p{font-size:18px;max-width:490px}
+.voiceScreen .handsActions{flex-wrap:wrap;justify-content:center}
+.voiceScreen .voiceCart{background:white;border-radius:16px;padding:10px 18px;font-size:14px}
+.voiceScreen .handsActions button:last-child{background:#af381c}
+.voiceScreen .hands details{max-width:430px}
+.voiceScreen .hands .spokenMenu{max-width:500px}
+.voiceScreen .hands .spokenMenu .line{background:white;padding:10px;border-radius:12px}
+.voiceScreen .hands>.heard{font-size:15px}
+.voiceScreen .hands>small{justify-content:center}
+@media(max-width:600px){.voiceScreen .close{position:absolute;right:8px}.voiceScreen .handsActions button{font-size:12px;padding:10px}.voiceScreen .hands{gap:12px}}
+.bottomNav{display:none}
+.kitchen .tools .voiceLine{margin:0 0 0 auto}
+.kitchen .tools .voiceLine span:not(.waves,.waves span){display:none}
+.kitchen .tools .voiceLine button{background:#fff0e2}
+@media(max-width:900px){
+.kitchen .bottomNav{display:flex;justify-content:space-around;position:fixed;bottom:0;left:0;right:0;background:#fffdfbf5;border-top:1px solid #eacfc1;backdrop-filter:blur(12px);padding-bottom:env(safe-area-inset-bottom);z-index:8}
+.kitchen .bottomNav button{font-size:12px;flex-direction:column;gap:3px}
+.bottomNav svg{color:var(--red)}
+.kitchen{padding-bottom:100px}
+.kitchen .mobile{display:none}
+.kitchen .ask{bottom:calc(64px + env(safe-area-inset-bottom))}
+.kitchen .tools .voiceLine{margin:0}
+}

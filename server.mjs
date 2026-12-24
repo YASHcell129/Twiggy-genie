@@ -1,3 +1,4 @@
+import {installKitchen} from "./kitchen.mjs"
 import {installTts} from './tts.mjs'
 import {installNotifications} from './notifications.mjs'
 import {installGroup} from './group.mjs'
@@ -28,6 +29,7 @@ const schemas={
 }
 const profile=z.object({diet:z.enum(['veg','nonveg','jain','eggetarian']),city:z.enum(cities),budget:z.number().positive().default(500),allergens:z.array(str).default([]),address:t,lat:z.number().min(-90).max(90).optional(),lng:z.number().min(-180).max(180).optional()})
 install(app,profile)
+installKitchen(app)
 installTts(app)
 installNotifications(app,db)
 installPicks(app)

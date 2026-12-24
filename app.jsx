@@ -1,3 +1,4 @@
+import {Builder,Compare,Savings,Spending,Rail,Card,Shelf,parseMeal} from './Kitchen.jsx'
 import {hinglish} from './speech.mjs'
 import GenieTalk,{TalkButton} from './GenieTalk.jsx'
 import {useInbox,Inbox,AlertBell,Popup} from './Inbox.jsx'
@@ -81,6 +82,15 @@ function Auth({opts,act,error,busy,refresh}){
 }
 function App(){
  const [opts,O]=useState(),[user,U]=useState(),[busy,B]=useState(false),[err,E]=useState('')
+ const [menu,M]=useState(null),[view,Vw]=useState('home'),[small,collapse]=useState(false),[pair,setPair]=useState([]),[draft,D]=useState(null),[savings,Z]=useState()
+ useEffect(()=>{
+ if(!user)return
+ let alive=true
+ Z(null)
+ api('/kitchen').then(x=>{if(alive){M(x.items);setPair(a=>a.filter(id=>x.items.some(d=>d.id===id)))}}).catch(e=>E(e.message))
+ if(user.basket.total&&!user.groupCart)api('/savings').then(x=>{if(alive)Z(x)}).catch(e=>E(e.message))
+ return ()=>{alive=false}
+ },[user])
  const inbox=useInbox(api,!!user)
  const [history,H]=useState([]),[text,T]=useState(''),[partial,P]=useState(''),[live,R]=useState([])
  const [method,select]=useState('Demo UPI'),[pending,Q]=useState(''),[tab,sort]=useState('Recommended')
@@ -148,6 +158,13 @@ function App(){
  })
  }
  function ask(t,label=t,origin){
+ if(menu&&/compare|versus|\bvs\b/i.test(t)){
+ const names=t.toLowerCase().replace(/compare|please|[?]/g,'').split(/\b(?:versus|vs|and|aur|with)\b/).map(v=>v.trim()).filter(Boolean)
+ const matches=names.map(n=>menu.find(d=>d.name.toLowerCase().includes(n))?.id).filter(Boolean)
+ setPair([...new Set(matches)].slice(0,2));T('');open('compare');return
+ }
+ const meal=parseMeal(t)
+ if(meal){T('');D(meal);S('builder');return}
  const from=origin?.getBoundingClientRect()
  const ordinal=t.trim().toLowerCase().match(/^(first|second|third|pehla|dusra|teesra|[1-9])$/)?.[1]
  if(ordinal&&tab!=='Recommended'){
@@ -170,7 +187,7 @@ function App(){
  const u=await refresh()
  if(result.failed)E(result.message)
  if(from&&result.added&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
- const dest=cart.current.querySelector('i').getBoundingClientRect()
+ const dest=(matchMedia('(max-width:900px)').matches?document.querySelector('.bottomNav button:last-child'):cart.current.querySelector('i')).getBoundingClientRect()
  const chip=document.createElement('i')
  chip.textContent='✓'
  Object.assign(chip.style,{position:'fixed',left:from.left+'px',top:from.top+'px',zIndex:8,background:'#bd4225',color:'white'})
@@ -210,45 +227,66 @@ function App(){
  const p=user.profile,c=user.basket,cap=Math.min(user.cartLimit??p.budget,p.budget)
  const offset=user.offset||0
  const dismiss=()=>{if(!busy){if(['confirm','gateway'].includes(panel))ask('no');else S('')}}
- const open=name=>{E('');S(name)}
+ const open=name=>{if(name==='builder')D(null);E('');S(name)}
+ function show(page){H([]);Vw(page);window.scrollTo({top:0,behavior:'smooth'})}
+ const close=()=>S('')
+ const compare=id=>{
+ if(pair.includes(id))return setPair(pair.filter(x=>x!==id))
+ const next=[...pair.slice(-1),id];setPair(next)
+ if(next.length===2)open('compare')
+ }
+ function add(d,origin){
+ const source=origin?.getBoundingClientRect()
+ act(async()=>{
+ await api('/api/tools/add_to_cart',{dish_id:d.id,quantity:1})
+ await refresh();close()
+ if(source&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+ const target=document.querySelector(matchMedia('(max-width:900px)').matches?'.bottomNav button:last-child':'aside .line i')?.getBoundingClientRect()
+ if(!target)return
+ const chip=document.createElement('i');chip.className='flying';chip.textContent='+1'
+ document.body.append(chip)
+ const at=(x,y)=>'translate('+x+'px,'+y+'px)'
+ chip.animate([{transform:at(source.x,source.y)},{transform:at((source.x+target.x)/2,source.y-80)},{transform:at(target.x,target.y)}],{duration:520}).finished.finally(()=>chip.remove())
+ }
+ })
+ }
+ const k={ask,menu,user,busy,act,api,refresh,change,add,compare,pair,setPair,close,savings}
+ const Extra=({builder:Builder,compare:Compare,spending:Spending,savings:Savings})[panel]
+
  function cancelOne(id){
  act(async()=>{await api('/api/tools/cancel_order',{order_id:id});await refresh()})
  }
  const message=err&&<p role="alert">{err}</p>
- return <main>
+ return <main className={'kitchen '+(small?'slim':'')}>
  <header><Brand/><button onClick={()=>open('profile')}><MapPin/>{p.city}</button>
  <button onClick={()=>open('history')}><History/>{live.length?"Track orders":"Orders"} {live.length>0&&"("+live.length+")"}</button>
  <AlertBell {...{inbox,open}}/>
  <button onClick={()=>open('profile')}><i>{(p.name||p.city)[0]}</i>Profile</button>
  <button title="Sign out" aria-label="Sign out" onClick={()=>act(async()=>{await api('/auth/logout',{});sessionStorage.removeItem('twiggy.party');location.reload()})}><LogOut/></button></header>
  <div className="layout">
+ <Rail {...{open,collapse,small,view,show}} count={pair.length}><Dock open={open} busy={busy}/></Rail>
  <section>
- <div className={'hero '+(history.length?'compact':'')}><div>
- <small><Sparkles/> GENIE KITCHEN</small>
- <h1>{history.length?'Your picks':<>What’s cooking,<br/><em>{p.name?.split(' ')[0]||'foodie'}?</em></>}</h1>
- {!history.length&&<p>Pick a craving. I’ll check your diet, budget and delivery time.</p>}
- </div><Feast/></div>
- <div className="tools"><button onClick={()=>open('profile')}><Salad/>{diets[p.diet]}</button><button onClick={()=>open('profile')}><Wallet/>₹{p.budget} budget</button><button onClick={()=>open('profile')}><SlidersHorizontal/>{p.allergens.length} exclusions</button></div>
+ <div className={'hero '+(history.length||view!=='home'?'compact':'')}><div>
+ <small><Sparkles/> YOUR AI KITCHEN</small>
+ <h1>{history.length?'Your picks':view==='home'?<>What’s cooking,<br/><em>{p.name?.split(' ')[0]||'foodie'}?</em></>:view==='stars'?'Saved dishes':'Find a favourite'}</h1>
  <TalkButton disabled={busy||listening} start={()=>{stopVoice();open('talk')}}/>
- <Dock open={open} busy={busy}/>
- {!history.length&&<><h3>What sounds good?</h3><div className="ideas">{[['Paneer & Chinese','Mix two cuisines',Utensils],['Spicy veg','Something hot',Flame],['Paneer','A comfort classic',Salad]].map(([t,sub,Icon])=><button key={t} disabled={busy} onClick={()=>ask(t)}><i><Icon/></i><b>{t}</b><p>{sub}</p></button>)}</div></>}
+ </div><Feast query={history.findLast(h=>h.items)?.items?.[0]?.name||''}/></div>
+ <div className="tools"><button onClick={()=>open('profile')}><Salad/>{diets[p.diet]}</button><button onClick={()=>open('profile')}><Wallet/>₹{p.budget} budget</button><button onClick={()=>open('profile')}><SlidersHorizontal/>{p.allergens.length} exclusions</button>
+ {window.speechSynthesis&&<VoiceSwitch {...{speak,busy,listening}} toggle={toggleVoice}/>}
+ {history.length>0&&<button onClick={()=>show('home')}>Clear chat</button>}</div>
  {history.map((h,j)=><div className="turn" key={j}>
  <div className="mine">{h.text}</div>
  <p><Sparkles/> {h.message}</p>
  {h.trace?.length>0&&<small>{h.trace.join(' → ')}</small>}
- {h.items?.length>0&&!history.slice(j+1).some(v=>v.items||v.order||v.refused)&&<><div className="sort">{['Recommended','Cheapest','Fastest','Top rated'].map(x=><button disabled={busy} key={x} aria-pressed={tab===x} onClick={()=>sort(x)}>{x}</button>)}</div><div className={h.browse?'cards browse':'cards'} key={tab}>{[...h.items].sort((a,b)=>tab==='Cheapest'?a.price-b.price:tab==='Fastest'?a.eta-b.eta:tab==='Top rated'?b.rating-a.rating:0).map(d=><button key={d.id} disabled={busy} onClick={e=>ask(d.id,d.name,e.currentTarget)}>
- <small>{d.cuisine} · {d.veg_type}</small><h3>{d.name}</h3>
- <p>{d.restaurant}</p><div className="line"><Star/> {d.rating} <Clock/> ~{d.eta} min</div>
- <p>Spice {d.spice_level}/5 · {d.allergens.join(', ')||'No listed allergens'}</p>
- {d.why&&<small>Why this pick? {d.why.join(' · ')}</small>}
- <div className="line"><b>₹{d.price}</b><i><Plus/></i></div></button>)}</div></>}</div>)}
+ {h.items?.length>0&&!history.slice(j+1).some(v=>v.items||v.order||v.refused)&&<><div className="sort">{['Recommended','Cheapest','Fastest','Top rated'].map(x=><button disabled={busy} key={x} aria-pressed={tab===x} onClick={()=>sort(x)}>{x}</button>)}</div><div className={h.browse?'cards browse':'cards'} key={tab}>{[...h.items].sort((a,b)=>tab==='Cheapest'?a.price-b.price:tab==='Fastest'?a.eta-b.eta:tab==='Top rated'?b.rating-a.rating:0).map(d=><Card chat key={d.id} d={d} k={k}/>)}</div></>}</div>)}
  {busy&&!panel&&(partial?<p>{partial}</p>:<Thinking hi={/bhai|dikha|hai|aur|mujhe|andar|chahiye/i.test(pending)}/>)}
  <div ref={end}/>
- {window.speechSynthesis&&<VoiceSwitch {...{speak,busy,listening}} toggle={toggleVoice}/>}
+
  <form className="ask" onSubmit={e=>{e.preventDefault();ask(text)}}>
  <input value={text} onChange={e=>T(e.target.value)} placeholder={listening?'Listening…':'Ask Genie for a dish or a budget…'} required/>
  {Speech&&<button aria-label="Dictate" disabled={busy||listening} type="button" onClick={voice}><Mic/></button>}
  <button className="primary" aria-label="Send" disabled={busy}><ArrowUp/></button></form>
+ {!history.length&&<Shelf key={view} {...{k,view,show}}/>}
  </section>
  <aside ref={cart}>
  {live.length>0&&<div className="activeList"><b>Live orders · {live.length}</b>
@@ -269,17 +307,20 @@ function App(){
  <div className="line"><div className="step"><button disabled={busy||!!user.groupCart} aria-label="Decrease" onClick={()=>change(d,-1)}><Minus/></button>{d.quantity}<button disabled={busy||!!user.groupCart} aria-label="Increase" onClick={()=>change(d,1)}><Plus/></button></div>
  <b>₹{d.price*d.quantity}</b></div></div>)}
  <div className="line"><span>Order total</span><h2>₹{c.total}</h2></div>
+ {savings?.swaps.length>0&&<button className="deal" disabled={busy} onClick={()=>open('savings')}><Sparkles/>Save ₹{c.total-savings.total} · Compare swaps</button>}
  <progress value={c.total} max={cap}/><p>₹{cap-c.total} left of ₹{cap} · <button onClick={()=>open('profile')}>Edit budget</button></p>
  <button className="primary" disabled={!c.total||busy} onClick={()=>ask('preview')}>Review order <ArrowRight/></button>
  <p>Simulated delivery · ETA from city centre</p>
  </aside></div>
+ <nav className="bottomNav"><button onClick={()=>show('home')}><ChefHat/>Home</button><button onClick={()=>show('explore')}><Utensils/>Explore</button><button onClick={()=>open('talk')}><Mic/>Talk</button><button onClick={()=>open('party')}><Salad/>Group</button><button onClick={()=>cart.current.scrollIntoView()}><ShoppingBag/>₹{c.total}</button></nav>
  {!panel&&err&&<div className="toast" onClick={()=>E('')}>{message}</div>}
  <button className="mobile" onClick={()=>cart.current.scrollIntoView()}><ShoppingBag/> ₹{c.total}</button>
  {!panel&&<Popup {...{inbox,open}}/>}
- <dialog ref={dialog} onCancel={e=>{e.preventDefault();dismiss()}}>
+ <dialog className={panel==='talk'?'voiceScreen':''} ref={dialog} onCancel={e=>{e.preventDefault();dismiss()}}>
  <button className="close" aria-label="Close" disabled={busy} onClick={dismiss}><X/></button>
  {['history','balances','success','party'].includes(panel)&&inbox.toast&&<div className="nfInline" role="status"><strong>{inbox.toast.title}</strong><div>{inbox.toast.message}</div></div>}
- {panel==='talk'&&<GenieTalk lang={lang} turn={talkTurn} total={c.total} close={()=>S('')} review={()=>S('confirm')}/>}
+ {Extra&&<Extra k={k} draft={draft}/>}
+ {panel==='talk'&&<GenieTalk basket={c} lang={lang} turn={talkTurn} total={c.total} close={()=>S('')} review={()=>S('confirm')}/>}
  {panel==='notifications'&&<Inbox {...{inbox,open}}/>}
  {studioNames.includes(panel)&&<Studio key={panel} mode={panel} {...{user,api,act,refresh,busy}} close={()=>{S('');H([])}}/>}
  {panel==='profile'&&<form onSubmit={e=>{e.preventDefault();const data=formData(e.target);act(async()=>{await api('/profile',data);await refresh();H([]);S('')})}}>

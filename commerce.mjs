@@ -80,6 +80,7 @@ export function run(uid,name,x){
  return {items,restaurants:local.filter(r=>items.some(i=>i.restaurant_id===r.id)),estimated:p.lat==null}
  }
  if(s.groupCart&&['add_bundle','add_to_cart','restore_order'].includes(name))throw Error('Group split is locked. Review the order or discard the group cart first.')
+ if(name==='apply_savings'){check(!s.groupCart,'Split locked');const old=cart();s.cart=x.next;const next=cart();check(next.total<old.total,'No savings');s.preview=null;save(uid,s);return next}
  if(name==='add_bundle'){
  for(const id of x.ids){
  check(byId.has(id),'Unknown dish')
