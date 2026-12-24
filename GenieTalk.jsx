@@ -21,9 +21,10 @@ function command(q){
 }
 export default function GenieTalk({basket,lang,turn,close,review,total}){
  const [phase,P]=useState('Starting'),[heard,H]=useState(''),[reply,R]=useState(''),[choices,C]=useState([]),[problem,E]=useState('')
+ const [featured,feature]=useState(false)
  const controls=useRef({})
  useEffect(()=>{
- let stopped=false,paused=false,mic=null,timer,watch,epoch=0,empty=0,pending=false,locale=lang,options=[],page=0,last='',handoff=false
+ let stopped=false,paused=false,mic=null,timer,watch,epoch=0,empty=0,pending=false,locale=lang,options=[],pick=null,page=0,last='',handoff=false
  const hi=()=>locale==='hi-IN'
  const valid=n=>!stopped&&!paused&&epoch===n
  function silence(){
@@ -52,11 +53,12 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  catch{if(handoff)return next();pause('Voice playback unavailable. Please use text chat.')}
  }
  function present(){
- const list=options.slice(page,page+3)
- C(list)
- const msg=list.map((d,i)=>(i+1)+'. '+d.name+', '+d.price+(hi()?' रुपये':' rupees')).join('. ')
- if(list.length===1){speak(msg+(hi()?'। इसे कार्ट में डालूँ?':' . Should I add this to your cart?'));return}
- speak(msg+(hi()?'। कौन सा जोड़ूँ? पहला, दूसरा, या और विकल्प बोलें।':'. Which one? Say the option number, or ask for more.'))
+ const list=options.slice(page,page+7)
+ C(list);feature(!!pick)
+ if(pick){speak(hi()?pick.spokenHi:pick.spokenEn,hinglish(pick.message));return}
+ const msg=list.slice(0,2).map((d,i)=>(i+1)+'. '+d.name+', '+d.price+(hi()?' रुपये':' rupees')).join('. ')
+ if(list.length===1){speak(msg+(hi()?'। इसे कार्ट में डालूँ?':'. Add this to your cart?'));return}
+ speak(msg+(hi()?'। स्क्रीन पर नंबर चुनिए या मुझसे सुझाव माँगिए।':'. Say an option number or ask me to pick.'))
  }
  async function process(raw){
  const q=clean(raw)
@@ -66,20 +68,21 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  if(/^(pause|pause listening|mute|ruko|रुको)$/.test(q)){pause();return}
  if(/^(repeat|repeat that|phir se|फिर से)$/.test(q)){if(options.length)present();else speak(last);return}
  if(/^(more|more options|next|aur dikhao|aur options|और विकल्प|और दिखाओ)$/.test(q)&&options.length){
- page=page+3<options.length?page+3:0;present();return
+ if(options.length>7){page=page+7<options.length?page+7:0;present();return}
+ // For ordinary searches the server keeps additional eligible variants.
  }
  const action=reviewIntent(raw)
  let cmd=action==='preview'?'preview':action?raw:command(hinglish(q))
  const instruction=intent(normalize(q))
- if(!action&&!instruction.multiple&&instruction.selection&&options.length&&instruction.selection<=3&&!instruction.negative&&!instruction.request){
+ if(!action&&!instruction.multiple&&instruction.selection&&options.length&&instruction.selection<=7&&!instruction.negative&&!instruction.request){
  const chosen=options[page+instruction.selection-1]
  if(!chosen){speak(hi()?'स्क्रीन पर दिखा नंबर बोलें।':'Choose a number from the screen.');return}
  cmd='option '+(page+instruction.selection)+(instruction.amount!==undefined?' quantity '+instruction.amount:'')
  }
  if(!options.length&&/^\d$/.test(normalize(q)))cmd=normalize(q)
- if(options.length&&/^(add it|add this|yes|haan|हाँ|हां|isko add karo)$/.test(q)){
- if(options.slice(page,page+3).length===1)cmd='first'
- else {speak(hi()?'कौन सा जोड़ूँ? पहला, दूसरा या तीसरा?':'Which option should I add? First, second, or third?');return}
+ if(options.length&&/^(add it|add this|yes|haan|ha|हाँ|हां|isko add karo|haan add karo|हाँ ऐड करो)$/.test(q)){
+ if(pick||options.slice(page,page+7).length===1)cmd=options[page].id
+ else {speak(hi()?'किस नंबर की डिश जोड़ूँ?':'Which number should I add?');return}
  }
  const index=['first','second','third'].indexOf(cmd)
  if(index>=0){
@@ -87,7 +90,8 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  if(!d){speak(hi()?'पहले एक डिश खोजें या स्क्रीन पर दिखा नंबर बोलें।':'Please search for a dish or choose a number shown on screen.');return}
  cmd=d.id
  }
- if(/^(yes|yeah|haan|ha|हाँ|हां|confirm|no|nahi|नहीं)$/.test(q)){
+ if(pick&&/^(no|nahi|नहीं)$/.test(q))cmd=hi()?'ye nahi':'not this'
+ if(cmd!=='ye nahi'&&cmd!=='not this'&&!/^d\d{4}$/i.test(cmd)&&/^(yes|yeah|haan|ha|हाँ|हां|confirm|no|nahi|नहीं)$/.test(q)){
  speak(hi()?'डिश का नंबर बोलें, या कार्ट देखने के लिए चेकआउट बोलें।':'Say an option number, another dish, or checkout to review your cart.');return
  }
  P('Thinking');pending=true
@@ -96,8 +100,8 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  if(stopped)return
  if(result.language)locale=result.language
  handoff=!!result.preview
- if(result.items?.length){options=result.items;page=0;if(!paused)present();return}
- if(result.refused||result.added||result.preview||result.failed){options=[];C([])}
+ if(result.items?.length){options=result.items;pick=result.recommended?result:null;page=0;if(!paused)present();return}
+ if(result.refused||result.added||result.preview||result.failed||result.ask){options=[];pick=null;feature(false);C([])}
  let line=speakResult(result)
  if(result.preview)line=hi()?'कुल '+result.preview.total+' रुपये। स्क्रीन पर अपना ऑर्डर चेक करें।':'Your total is '+result.preview.total+' rupees. Please review your order on screen.'
  else if(result.added)line=hi()?'कार्ट में जोड़ दिया। कुल '+result.cart.total+' रुपये। और क्या चाहिए? या चेकआउट बोलें।':'Added. Your cart is '+result.cart.total+' rupees. What else would you like? Or say checkout.'
@@ -105,6 +109,7 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  if(hi()&&result.spokenHi)line=result.spokenHi
  if(!hi()&&result.spokenEn)line=result.spokenEn
  const display=hinglish(result.message)
+ pick=null;feature(false)
  if(!paused)speak(line,display)
  else R(display)
  }catch(e){if(!stopped)pause(e.message)}
@@ -139,7 +144,7 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  v.start()
  }catch{pause('Could not open microphone. Check permissions and resume.')}
  }
- controls.current={pause,quit,interrupt(){silence();listen()},repeat(){silence();speak(last)},resume(){
+ controls.current={pause,quit,select(i){if(paused||pending||handoff||stopped)return;silence();process(String(i))},interrupt(){silence();listen()},repeat(){silence();speak(last)},resume(){
  if(pending){E('Please wait for the current request.');return}
  paused=false;E('');empty=0;listen()
  }}
@@ -157,7 +162,12 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  <Meter phase={phase}/>
  <strong role="status">{phase}</strong>
  {heard&&<p className="heard">You · {heard}</p>}
- {problem?<p role="alert">{problem}</p>:choices.length>0&&reply.startsWith('1.')?<div className="spokenMenu">{choices.map((d,i)=><div className="line" key={d.id}><b>{i+1}. {d.name}</b> <span style={{whiteSpace:"nowrap"}}>₹{d.price}</span></div>)}<small>Say a number, “more options” or another dish.</small></div>:<p>{reply}</p>}
+ {problem?<p role="alert">{problem}</p>:choices.length>0?<div className="spokenMenu">
+ {featured&&<strong>✦ Genie’s pick · {reply}</strong>}
+ {!featured&&!reply.startsWith('1.')&&<p>{reply}</p>}
+ {choices.map((d,i)=><button className="line" disabled={paused||phase==='Thinking'} key={d.id} onClick={()=>controls.current.select(i+1)}>
+ <b>{i+1}</b><div>{d.name}<small>{d.restaurant} · ★ {d.rating} · {d.eta} min</small></div><strong>₹{d.price}</strong></button>)}
+ <small>Say a number or tap to add · Try “tum suggest karo”</small></div>:<p>{reply}</p>}
  <div className="voiceCart"><b>Cart · ₹{total}</b>{basket?.items.map(d=><p key={d.id}>{d.quantity} × {d.name}</p>)}</div>
  <div className="handsActions">
  {phase==="Speaking"&&<button onClick={()=>controls.current.interrupt()}>Interrupt</button>}
@@ -169,6 +179,14 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  </div>
 }
 const styles=`
+.voiceScreen:has(.spokenMenu) .aurora{width:94px}
+.voiceScreen:has(.spokenMenu) .hands{gap:9px}
+.voiceScreen .hands .spokenMenu button.line{display:grid;grid-template-columns:27px minmax(0,1fr) auto;text-align:left;padding:7px 12px;gap:9px;border:1px solid #f8dfce;font-size:14px}
+.voiceScreen .spokenMenu button.line b{background:#ffeadb;border-radius:50%;text-align:center;color:#a53314;padding:3px}
+.voiceScreen .spokenMenu button.line:hover{background:#fff1df}
+.voiceScreen .spokenMenu>strong{color:#9d381b}
+@media(min-width:880px){.voiceScreen .hands:has(.spokenMenu){max-width:1040px;width:94%;grid-template-columns:1fr 1.25fr;column-gap:40px}.voiceScreen .hands:has(.spokenMenu)>*{grid-column:1}.voiceScreen .hands .spokenMenu{grid-column:2;grid-row:1/12;align-self:center}.voiceScreen:has(.spokenMenu) .aurora{width:190px}}
+
 .genieLaunch{margin:12px 0;padding:12px 18px;background:linear-gradient(105deg,#9a3017,#d75026);color:white;border-radius:28px;box-shadow:0 6px 15px #b83b1b22}
 .genieLaunch:hover{background:#92361e}
 .genieLaunch span{font-size:11px;padding:4px 8px;background:#ffffff24;border-radius:18px}

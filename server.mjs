@@ -24,6 +24,7 @@ const str=z.string().min(1),n=z.number().positive().optional(),b=z.boolean().opt
 const schemas={
  search_restaurants:{all_matches:b,sort:z.enum(["price","rating","eta"]).optional(),query:t,cuisine:t,veg:b,jain:b,min_rating:n,max_price:n,min_spice:n,max_spice:n,max_eta:n,exclude:z.array(str).optional()},
  get_menu:{restaurant_id:str},
+ add_bundle:{ids:z.array(str).min(1).max(100),limit:z.number().positive()},
  add_to_cart:{dish_id:str,quantity:z.number().int().min(0).max(100).optional(),set:b,replace_id:t,max_total:n},
  view_cart:{},preview_order:{},place_order:{confirmation_id:str,confirm_again:b},track_order:{order_id:t},cancel_order:{order_id:str}
 }
@@ -44,7 +45,8 @@ app.post('/reorder',(req,res)=>res.json(run(req.uid,'restore_order',{order_id:st
 app.post('/api/tools/:name',(req,res)=>{
  const key=req.params.name
  if(!Object.hasOwn(schemas,key))return res.sendStatus(404)
- res.json(run(req.uid,key,z.object(schemas[key]).parse(req.body)))
+ const args=z.object(schemas[key]).parse(req.body)
+ res.json(run(req.uid,key,key==='add_bundle'?{...args,keepLimit:true}:args))
 })
 const dishSchema=z.object({
  id:str,restaurant_id:str,name:str,veg_type:str,jain_friendly:z.boolean(),
@@ -60,7 +62,7 @@ const menu={items:z.array(dishSchema),restaurants:z.array(restaurantSchema),esti
 const cart={items:z.array(dishSchema),total:z.number().nonnegative(),eta:z.number()}
 const order={...cart,rider:t,method:t,order_id:str,time:z.number(),status:str,cancelled:b}
 const outputs={
- search_restaurants:menu,get_menu:menu,add_to_cart:cart,view_cart:cart,
+ search_restaurants:menu,get_menu:menu,add_to_cart:cart,add_bundle:cart,view_cart:cart,
  preview_order:{...cart,confirmation_id:str,expires:z.number(),extra_required:z.boolean()},
  place_order:{...z.object(order).partial().shape,ask_again:b},
  track_order:order,cancel_order:order
@@ -68,8 +70,8 @@ const outputs={
 app.post('/mcp',async(req,res)=>{
  const server=new McpServer({name:'twiggy',version:'1.0.0'})
  for(const [key,inputSchema] of Object.entries(schemas)){
- server.registerTool(key,{description:key==='add_to_cart'?'Add quantity. set=true sets absolute count. Zero removes. replace_id swaps.':key==='place_order'?'Only after explicit yes. If ask_again, obtain another yes before confirm_again.':key.replaceAll('_',' '),inputSchema,outputSchema:outputs[key]},async args=>{
- try{const result=run(req.uid,key,args);return {content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result}}
+ server.registerTool(key,{description:key==='add_bundle'?'Add all listed portions together. Repeat a dish ID for each portion. Limit is the maximum resulting cart total.':key==='add_to_cart'?'Add quantity. set=true sets absolute count. Zero removes. replace_id swaps.':key==='place_order'?'Only after explicit yes. If ask_again, obtain another yes before confirm_again.':key.replaceAll('_',' '),inputSchema,outputSchema:outputs[key]},async args=>{
+ try{const result=run(req.uid,key,key==='add_bundle'?{...args,keepLimit:true}:args);return {content:[{type:'text',text:JSON.stringify(result)}],structuredContent:result}}
  catch(e){return {isError:true,content:[{type:'text',text:e.message}]}}
  })
  }

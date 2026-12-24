@@ -14,6 +14,9 @@ function transliterate(w){
 }
 export function hinglish(s){
  return s.normalize('NFC').replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406)).replace(/।/g,'.').replace(/[\u0900-\u0963\u0970-\u097f]+/g,transliterate)
+ .replace(/\b(?:leman|lemon|limon|lemonn|lemen)\s+(?:rais|raice|rice|raais|rize|raiz)\b/gi,'lemon rice')
+ .replace(/\b(?:spaici|spaisi|spaisee|spai[sc]y|spai[sc]ee|spicey|spicyy|spicee|spaysee|spai[sc]i|spai sy|spy see)\b/gi,'spicy')
+ .replace(/\b(?:biriyani|biryaani|biriani|biriyaani|biryanee|biryaanee)\b/gi,'biryani')
 }
 const english='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
 const tens='zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')
@@ -21,18 +24,18 @@ const ordinals='zeroth first second third fourth fifth sixth seventh eighth nint
 const nums=new Map([...english.map((w,i)=>[w,i]),...roman.map((w,i)=>[w,i]),...tens.map((w,i)=>[w,i*10])])
 for(const [w,v] of Object.entries({aik:1,ikk:1,doo:2,tin:3,char:4,panch:5,che:6,chhah:6,chah:6,sat:7,ath:8,noo:9,dus:10,gyaarah:11,bara:12,bees:20,bis:20,pachaas:50,sixty:60}))nums.set(w,v)
 const ord=new Map(ordinals.map((w,i)=>[w,i]))
-for(const [i,variants] of ['','pehla pahla pehli pahli pehle pehela peheli','dusra doosra dusri doosri dusre doosre','teesra tisra teesri tisri teesre','chautha chauthi','paanchva panchwa','chhatha chhathi','saatva satva','aathva','nauva','dasva'].entries())for(const v of variants.split(' '))if(v)ord.set(v,i)
+for(const [i,variants] of ['','pehla pahla pehli pahli pehle pehela peheli','dusra doosra dusri doosri dusre doosre','teesra tisra teesri tisri teesre','chautha chauthi','paanchva panchwa panchva panchava panchavan paanchwa paanchvan','chhatha chhathi chatha chhata chhathha','saatva satva satava satavan saatvan satvan saatwa satwa saatvaan','aathva','nauva','dasva'].entries())for(const v of variants.split(' '))if(v)ord.set(v,i)
 export function language(raw,prev='en-IN'){
  const s=hinglish(raw).toLowerCase()
- if(/\b(karo|kar|kardo|bas|itna|itana|dikhao|dikha|batao|chahiye|mujhe|mera|meri|mere|andar|waala|wala|wali|badha|badhao|ghata|kam|kardo|isko|iski|aur|ka|ke|ki|hai|haan|nahi|bhai|bina|teekha|rupaye|jodo|daal|hatao|phir|ruko|sasta|bhi)\b/.test(s))return 'hi-IN'
+ if(/\b(tum|aap|kuch|kyon|kyu|karo|kar|kardo|bas|itna|itana|dikhao|dikha|batao|chahiye|mujhe|mera|meri|mere|andar|waala|wala|wali|badha|badhao|ghata|kam|kardo|isko|iski|aur|ka|ke|ki|hai|haan|nahi|bhai|bina|teekha|rupaye|jodo|daal|hatao|phir|ruko|sasta|bhi)\b/.test(s))return 'hi-IN'
  if(/\b(make it|show my|increase by|add one|add two|decrease by|one more|double it|triple it|first one|second one|third one|please|check out)\b/.test(s))return 'en-IN'
- if(/\b(show|give|add|i|please|my|can|make|increase|decrease|remove|first|second|third|choose|the|one|two|three|four|under|within|repeat|checkout|yes|more|track|cart|price|options|less|another|what|how|now)\b/.test(s)&&!/[\u0900-\u097f]/.test(raw))return 'en-IN'
+ if(/\b(except|anything|instead|other|not|without|skip|why|recommend|suggest|pick|cheaper|faster|choose|show|give|add|i|please|my|can|make|increase|decrease|remove|first|second|third|choose|the|one|two|three|four|under|within|repeat|checkout|yes|more|track|cart|price|options|less|another|what|how|now)\b/.test(s)&&!/[\u0900-\u097f]/.test(raw))return 'en-IN'
  if(/[\u0900-\u097f]/.test(raw)||s.split(/\W+/).some(w=>roman.includes(w)||ord.has(w)&&!ordinals.includes(w)))return 'hi-IN'
  if(s.split(/\W+/).some(w=>english.includes(w)||ordinals.includes(w)||tens.includes(w)))return 'en-IN'
  return prev
 }
 export function normalize(raw){
- let s=hinglish(raw).toLowerCase().trim().replace(/[.!?]+$/,'').replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/[,-]/g,' ').replace(/\b(panner|panir|paneir)\b/g,'paneer').replace(/\bkardo\b/g,'kar do').replace(/\b(kar|bada|badha|ghata|hata|daal|jod|dikha|add kar) do\b/g,'$1 karo').replace(/\bdo (you|i|we|not)\b/g,'$1')
+ let s=hinglish(raw).toLowerCase().trim().replace(/[.!?]+$/,'').replace(/(\d),(?=\d{3}\b)/g,'$1').replace(/[,-]/g,' ').replace(/\b(?:option )?(?:nnbar|nambar|number) /g,"option ").replace(/\b(panner|panir|paneir)\b/g,'paneer').replace(/\bkardo\b/g,'kar do').replace(/\b(kar|bada|badha|ghata|hata|daal|jod|dikha|add kar) do\b/g,'$1 karo').replace(/\bdo (you|i|we|not)\b/g,'$1')
  s=s.replace(/\bkar (?:dena|dijiye)\b/g,'karo').replace(/\b(dedo|de do)\b/g,'add karo').replace(/\b(\d+)(?:x|plates?)\b/g,'$1 plates').replace(/\bdo (?:aur )?do$/,'2 add karo')
  const parts=s.split(/\s+/),out=[]
  for(let i=0;i<parts.length;i++){

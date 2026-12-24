@@ -1,3 +1,6 @@
+import {multi} from './multi.mjs'
+import {allowed} from './waiter.mjs'
+import {converse,diverse} from './conversation.mjs'
 import {reviewIntent,normalize,language,intent} from './speech.mjs'
 import {recommend} from './picks.mjs'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
@@ -60,6 +63,7 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  const hi=hindi||/\b(ke|ki|tak|dikha|dikhao|dikhado|andar|muje|mujhe|mere|meri|mera|bhai|bhi|kya|kaise|de|dekhna|khane|btao|dikhana|pasand|doosra|chahie|chahye|saste|achhe|acha|koi|raha|mil|sakta|dena|bta|aaj|dikhao|kaha|kab|dikha|dikhao|chahiye|chaiye|hai|hain|kuch|kar|karo|kardo|aur|jaldi|sabse|sasta|sasti|kam|teekha|tikha|andar|wala|waala|achha|batao|bina|nahi|haan|pehla|dusra|khaana|khana|milega|rupaye|kaunsa|lao|chahie|bata|mujko|mujhko|mast|badhiya|lelo|dijiye|dena)\b/i.test(text)
  if(hi)m.hi=true
  else if(!/^(d\d{4}|[0-9]+|first|second|third|preview|yes|no|cancel|track|cart)$/i.test(text.trim()))m.hi=false
+ if(!handsFree&&/tum|suggest|recommend|cheaper|faster|why|kuch|aap|kyu/i.test(original))m.hi=language(original,m.hi?'hi-IN':'en-IN')==='hi-IN'
  if(handsFree)m.hi=(['hi-IN','en-IN'].includes(voiceLocale)?voiceLocale:language(original,m.hi?'hi-IN':'en-IN'))==='hi-IN'
  const say=(en,h,dev)=>hindi&&dev?dev:m.hi?h:en
  const reply=(message,data={})=>({...meta,language:m.hi?'hi-IN':'en-IN',message:(meta.mode==='fallback'?'Local mode • ':'')+message,...data})
@@ -67,17 +71,26 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  meta.trace.push(name)
  const r=await client.callTool({name,arguments:args})
  if(r.isError)throw Error(r.content[0].text)
+ if(name==='search_restaurants'){
+ const data=r.structuredContent
+ return {...data,items:data.items.filter(d=>allowed(m,d)&&!d.allergens.some(x=>m.avoid?.includes(x)))}
+ }
  return r.structuredContent
  }
  try{
  await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+port+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+token}}}))
- const s=state(uid),q=text.trim().toLowerCase().replace(/[.!?]+$/,'')
+ const s=state(uid);let q=text.trim().toLowerCase().replace(/[.!?]+$/,'')
  const ask=(en,h)=>reply(say(en,h),{ask:true})
+ const previousPick=m.pick
+ m.pick=null
  if(review==='hold'||review==='clarify'){
  const hold=review==='hold'
  const en=hold?'Checkout is on hold. Your cart is unchanged.':'Your cart is unchanged. Say checkout to review it, or tell me what to change first.'
  return reply(say(en,hold?'Checkout rok diya. Cart wahi hai.':'Pehle cart badalna hai ya checkout karna hai?'),{ask:true,spokenHi:hold?'ठीक है, अभी चेकआउट नहीं करेंगे। आपका कार्ट वैसा ही है।':'पहले कार्ट में कुछ बदलना है या बिल देखना है?',spokenEn:en})
  }
+ if(m.pendingList&&(/^(?:cart|view cart|preview|checkout|yes|haan|ha|confirm|place order|track|stop)$/.test(q)||checkout))delete m.pendingList
+ if(m.pendingList&&/^(?:no|nahi|cancel)$/.test(q))return await multi({original,m,s,call,reply,say})
+ if(!s.preview&&previousPick&&m.items[0]?.id===previousPick&&/^(yes|haan|ha|हाँ|हां)$/.test(original.toLowerCase().trim()))q=previousPick.toLowerCase()
  if(/^(yes|haan|ha|confirm|place order|yes, place the order)$/.test(q)){
  if(handsFree)return ask('Say checkout to review your cart. Confirm payment on screen.','Checkout bolo aur screen par confirm karo.')
  if(!s.preview)return ask('Review your cart before checkout.','Pehle cart review karo.')
@@ -110,17 +123,26 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  return reply(say('Order cancelled.','Order cancel ho gaya.'),{order})
  }
  if(s.preview){s.preview=null;save(uid,s)}
- if(/^(no|nahi|stop)$/.test(q))return reply(say('Cart saved.','Cart save ho gaya.'))
+ if(/^(no|nahi|stop)$/.test(q)&&!(previousPick&&q!=='stop'))return reply(say('Cart saved.','Cart save ho gaya.'))
  async function showReview(){
  if(!Object.keys(s.cart).length)return reply(say('Your cart is empty. Add a dish before checkout.','Cart khaali hai. Pehle ek dish add karo.'),{ask:true,spokenHi:'आपका कार्ट ख़ाली है। पहले कोई डिश जोड़ लीजिए।',spokenEn:'Your cart is empty. Add a dish before checkout.'})
  const c=await call('preview_order')
- m.items=[];delete m.swap;delete m.limit;m.quantity=1
+ m.pool=null;m.pick=null;m.items=[];delete m.swap;delete m.limit;m.quantity=1
  return reply(say('Review your cart','Cart check karo')+' · ₹'+c.total+' · ~'+c.eta+' min',{preview:c,spokenHi:'आपका बिल '+c.total+' रुपये है। डिलीवरी में करीब '+c.eta+' मिनट लगेंगे। पेमेंट से पहले स्क्रीन पर ऑर्डर देख लीजिए।',spokenEn:'Your total is '+c.total+' rupees. Delivery should take about '+c.eta+' minutes. Review your order on screen before payment.'})
  }
  if(q==='preview')return await showReview()
  if(/^(cart|view cart|show cart|cart dikhao)$/.test(q)){
  const c=await call('view_cart')
  return reply(c.items.map(d=>d.quantity+' × '+d.name).join(', ')+say(' Total ₹',' Kul ₹')+c.total,{spokenHi:c.items.map(d=>d.name+' की '+d.quantity+' प्लेट').join(', ')+'। कुल '+c.total+' रुपये।'})
+ }
+ const batch=await multi({original,m,s,call,reply,say})
+ if(batch)return batch
+ const response=await converse({original,s,m,call,reply,say,previousPick})
+ if(response?.select)q=response.select.toLowerCase()
+ else if(response)return response
+ if(!handsFree&&m.items.length){
+ const sel=normalize(original).match(/^(?:#|option )([1-7])(?: wala| wali| add karo)?$/)
+ if(sel)q=sel[1]
  }
  if(handsFree){
  const v=intent(q)
@@ -171,7 +193,7 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  v.change==='minus'?previous-delta:fromList||v.change==='plus'?previous+delta:delta
  if(count<0||count>100||(!previous&&!count)||(!v.amount&&!fromList&&v.change==='set'&&!/double|triple/.test(q)))return clarify()
  const c=await call('add_to_cart',{dish_id:dish.id,quantity:count,set:true,max_total:v.cap??(fromList?m.limit:undefined),replace_id:fromList?m.swap:undefined})
- m.focus=count?dish.id:null;m.items=[];m.quantity=1;delete m.swap;delete m.limit
+ m.focus=count?dish.id:null;m.pool=null;m.pick=null;m.items=[];m.topic=undefined;m.limits=null;m.quantity=1;delete m.swap;delete m.limit
  const line=count?count+' × '+dish.name:dish.name+say(' removed',' hata diya')
  return reply(line+say('. Your total is ₹','. Ab total ₹')+c.total+say('. Anything else?',' hai. Aur kuch?'),{added:true,cart:c,spokenHi:(count?'अब आपके कार्ट में '+dish.name+' की '+count+' प्लेट हैं। ':dish.name+' हटा दिया। ')+'कुल '+c.total+' रुपये। कुछ और जोड़ें या बिल दिखाऊँ?',spokenEn:(count?'You now have '+count+' of '+dish.name:dish.name+' removed')+'. Your total is '+c.total+' rupees. Anything else, or checkout?'})
  }
@@ -186,16 +208,16 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  if(!id)return ask('Which dish should I add?','Kaunsi dish add karun?')
  const c=await call('add_to_cart',{dish_id:id,quantity:double?2:m.quantity,set:double,max_total:m.limit,replace_id:m.swap})
  const d=c.items.find(v=>v.id===id)
- m.focus=id;delete m.swap
+ m.focus=id;m.pick=null;delete m.swap
  return reply(say('Added to cart','Cart mein add ho gaya')+' · '+d.quantity+' × '+d.name+' · ₹'+c.total+say('. Add more or review your order.','. Aur kuch add karna hai ya checkout karna hai?'),{added:true,cart:c})
  }
- if(/^(something nice|anything|kuch bhi|food|kuch khana hai)$/.test(q))return ask('What would you like to eat?','Kya pasand karoge? Dosa, paneer ya kuch spicy?')
+ if(/^(something nice|food|kuch khana hai)$/.test(q))return reply(say('Something spicy, something light, or should I pick for you?','Teekha, halka, ya main suggest karun?'),{ask:true,spokenHi:'कुछ तीखा, कुछ हल्का, या मैं आपके लिए चुनूँ?'})
  // A standalone amount browses individual dish prices, independent of the current basket.
  const requestedAmount=browseAmount(q)
  if(requestedAmount!==null){
  const limit=Math.min(requestedAmount,s.profile.budget)
  const cap=requestedAmount>limit?say(' Your profile limit is ₹'+limit+'.',' Profile limit ₹'+limit+' hai.'):''
- Object.assign(m,{items:[],quantity:1,limit,focus:null,swap:undefined})
+ Object.assign(m,{topic:undefined,limits:null,pool:null,pick:null,items:[],quantity:1,limit,focus:null,swap:undefined})
  if(limit>=1)m.items=(await call('search_restaurants',{max_price:limit,all_matches:true})).items
  if(!m.items.length)return reply(say('No matching dishes up to ₹'+limit+' in '+s.profile.city+'.','₹'+limit+' tak '+s.profile.city+' mein koi matching dish nahi mili.')+cap,{refused:true})
  const amounts=m.items.map(d=>d.price),low=Math.min(...amounts),high=Math.max(...amounts)
@@ -218,7 +240,8 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  const norm=q.replace(/panner|panir/g,'paneer').replace(/chinese food|chowmein|chinese dishes/g,'chinese').replace(/biriyani/g,'biryani').replace(/meetha|mithai|sweet dish/g,'dessert')
  const keyword=t=>names.find(n=>t.includes(n))||t.match(/chicken biryani|paneer biryani|paneer|pizza|dosa|biryani|dessert|burger|pasta|prawn|egg|chinese|thali|samosa|roll|noodles|fried rice|idli|chole|dal makhani|paratha|chicken|manchurian|rice|kulfi|lassi/)?.[0]
  const terms=[...new Set(norm.split(/\s+(?:and|aur|or|plus|&)\s+|,/).map(keyword).filter(Boolean))].slice(0,3)
- const a=rank&&!terms.length?{}:await plan(text,meta,handsFree?{recent:m.items.slice(0,6).map(d=>d.name),cart:s.orders&&Object.keys(s.cart).length?(await call('view_cart')).items.map(d=>[d.name,d.quantity]):[]}:undefined)
+ const plainDish=terms.length===1&&norm.replace(/\b(show|me|please|mujhe|dikhao|options|dishes|chahiye)\b/g,'').trim()===terms[0]
+ const a=plainDish||rank&&!terms.length?{}:await plan(text,meta,handsFree?{recent:m.items.slice(0,6).map(d=>d.name),cart:s.orders&&Object.keys(s.cart).length?(await call('view_cart')).items.map(d=>[d.name,d.quantity]):[]}:undefined)
  if(handsFree&&a.action==='review_cart'&&!terms.length)return await showReview()
  if(handsFree&&a.action==='clarify'&&!terms.length&&Object.keys(s.cart).length)return reply(say('Do you want to change the cart or check out?','Cart badalna hai ya checkout karna hai?'),{ask:true,spokenHi:'कार्ट में कुछ बदलना है या बिल देखना है?'})
  if(handsFree&&a.action==='clarify'&&!terms.length)return reply(say('Which dish or cuisine would you like?','Kaunsi dish ya cuisine chahiye?'),{ask:true,spokenHi:'आपको क्या खाना पसंद है?'})
@@ -226,7 +249,7 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  const compare=(x,y)=>(x[sort]-y[sort])*(sort==='rating'?-1:1)
  if(sort&&!terms.length&&m.items.length&&!/\d/.test(q)){
  const d=[...m.items].sort(compare)[0]
- m.focus=d.id;m.items=[d]
+ m.pool=null;m.pick=d.id;m.focus=d.id;m.items=[d]
  return reply(d.name+' · ₹'+d.price+' · ~'+d.eta+' min'+say('. Add it?', '. Add karun?'),{items:[d]})
  }
  const swap=/swap|less spicy|kam spicy/.test(q)&&last
@@ -245,17 +268,22 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  if(left<quantity)return reply(say('No room in your budget. Edit budget or remove an item.','Budget mein jagah nahi hai. Budget badhao ya item hatao.'),{refused:true})
  const filters={sort,max_price:Math.floor(left/quantity),max_eta:Number(q.match(/(\d+)\s*min/)?.[1])||a.max_eta,veg:!(/non[ -]?veg/.test(q))&&/vegetarian|\bveg\b/.test(q),jain:q.includes('jain'),min_spice:spicy?4:a.min_spice,exclude:allergies.filter(x=>q.includes(x.replace('_',' '))&&/free|no |without|allerg|bina|nahi/.test(q))}
  if(swap||/mild|kam spicy|less spicy|not spicy/.test(q)){delete filters.min_spice;filters.max_spice=2}
- Object.assign(m,{items:[],quantity,limit:requested||undefined,swap:swap||undefined,focus:null})
+ Object.assign(m,{pool:null,pick:null,items:[],quantity,limit:requested||undefined,swap:swap||undefined,focus:null})
+ m.topic=terms.length===1&&!restaurant?terms[0]:undefined
+ m.limits={veg:filters.veg,jain:filters.jain,max_eta:filters.max_eta,heat:filters.max_spice===2?'mild':filters.min_spice===4?'hot':undefined}
  const missing=[]
  for(const query of terms.length?terms:[undefined]){
- const result=await call('search_restaurants',{...filters,query})
+ const result=await call('search_restaurants',{...filters,query,all_matches:true})
  if(!result.items.length&&query)missing.push(query)
- m.items.push(...result.items.slice(0,terms.length>1?4:10))
+ m.items.push(...result.items.slice(0,terms.length>1?4:result.items.length))
  }
  m.items=[...new Map(m.items.map(d=>[d.id,d])).values()]
  if(!m.items.length)return reply(say('No match within ₹'+left+'. Try a different dish or edit your budget.','₹'+left+' mein match nahi mila. Dusri dish try karein ya budget badhayein?'),{refused:true})
  m.items=recommend(s,m.items).ranked
  if(sort)m.items.sort(compare)
+ if(!sort)m.items=diverse(m.items)
+ m.pool=m.items
+ if(terms.length<=1)m.items=m.items.slice(0,7)
  const note=missing.length?missing.join(', ')+say(' unavailable. ',' nahi mila. '):''
  return reply(note+say('Found '+m.items.length+' options. Choose a dish to add to your cart.',m.items.length+' options mile. Jo pasand aaye us par tap karo.',m.items.length+' विकल्प मिले। जो पसंद आए उस पर टैप करें।'),{items:m.items,quantity})
  }catch(e){

@@ -82,6 +82,7 @@ export function run(uid,name,x){
  if(s.groupCart&&['add_bundle','add_to_cart','restore_order'].includes(name))throw Error('Group split is locked. Review the order or discard the group cart first.')
  if(name==='apply_savings'){check(!s.groupCart,'Split locked');const old=cart();s.cart=x.next;const next=cart();check(next.total<old.total,'No savings');s.preview=null;save(uid,s);return next}
  if(name==='add_bundle'){
+ if(x.keepLimit)s.cartLimit=Math.min(s.cartLimit??p.budget,x.limit)
  for(const id of x.ids){
  check(byId.has(id),'Unknown dish')
  s.cart[id]=(s.cart[id]||0)+1
