@@ -1,3 +1,4 @@
+import {Receipt} from './CouponPanel.jsx'
 import DeliveryMap from './DeliveryMap.jsx'
 import React,{useEffect,useState} from 'react'
 import {ReceiptText,Check,ChefHat,Bike,Home,MapPin,CookingPot,Search,Wallet,CreditCard,ShieldCheck,ArrowRight,RotateCcw} from 'lucide-react'
@@ -31,7 +32,7 @@ export function Tracker({order,offset=0}){
  <p>{index<4?'Fast demo · '+Math.ceil(60-elapsed)+'s until delivery':'Enjoy your meal!'}</p>
  <div className="partner"><i style={{animation:index===2?'simmer .7s infinite alternate':'none'}}><Icon/></i><div><b>{order.rider||'Genie rider'}</b><p>{index===2?"Heading to pickup":index===3?"Delivering your order":index===4?"Delivery complete":"Assigned rider"}</p></div></div></>:<h3>Cancelled</h3>}
  {order.destination&&<p><MapPin/> {order.destination}</p>}
- <Summary basket={order}/>
+ <Summary basket={order}/><Receipt bill={order}/>
  <div className="line"><p>{order.method||'Demo order'} · {order.cancelled?'Cancelled':'Simulated'}</p><b>₹{order.total}</b></div>
  </div>
 }
@@ -40,7 +41,7 @@ export function Gateway({method,select,total,pay,busy,again}){
  <h2>{again?'Confirm high total':'Choose payment'}</h2>
  <p>Simulation only. No money will be transferred.</p>
  {['Demo UPI','Demo card'].map((x,i)=><button key={x} disabled={again||busy} aria-pressed={method===x} onClick={()=>select(x)}>{i?<CreditCard/>:<Wallet/>}{x}{method===x&&<Check/>}</button>)}
- {again&&<b>Above ₹2,000. Confirm this total once more.</b>}
+ {again&&<b>Subtotal above ₹2,000. Confirm the final amount once more.</b>}
  <button disabled={busy} className="primary" onClick={pay}>{again?'Confirm again':'Pay in demo'} · ₹{total}<ArrowRight/></button></div>
 }
 export function Orders({user,act,api,refresh,close,busy,offset}){

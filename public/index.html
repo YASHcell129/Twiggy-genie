@@ -1,1 +1,163 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie · Peach Kitchen</title><link rel="stylesheet" href="/peach.css"><link rel="stylesheet" href="/kitchen.css"></head><body><div id="root"></div><script src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Twiggy Genie • Your AI food concierge</title>
+    <script>
+      if (new URLSearchParams(location.search).has("party"))
+        location.replace("/kitchen.html" + location.search);
+    </script>
+    <link rel="stylesheet" href="/welcome.css" />
+    <script defer src="/welcome.js"></script>
+  <link rel="stylesheet" href="/festival.css"><script defer src="/festival.js"></script></head>
+  <body>
+    <header class="wrap">
+      <a class="logo" aria-label="Twiggy Genie home" href="/"
+        ><svg viewBox="0 0 48 48" aria-hidden="true">
+          <rect width="48" height="48" rx="15" fill="#fa5424" />
+          <path
+            d="M14 28C4 21 12 12 18 15Q24 5 30 15C39 12 43 24 34 28V37H14ZM14 31H34M20 23V26M28 23V26"
+            fill="none"
+            stroke="white"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+        >Twiggy<span>Genie</span></a
+      >
+      <nav>
+        <a href="#demo">Try Genie</a><a href="#features">Features</a
+        ><a href="#steps">How it works</a>
+      </nav>
+      <div class="actions">
+        <a href="/kitchen.html" id="signin">Sign in</a
+        ><a class="btn dark" href="/kitchen.html?join=1">Get started →</a>
+      </div>
+    </header>
+    <festival-pass class="wrap"></festival-pass>
+    <main>
+      <section class="hero wrap">
+        <div class="copy">
+          <div class="eyebrow"><b>✦</b> AI FOOD CONCIERGE</div>
+          <h1>Your cravings,<br /><em>granted.</em></h1>
+          <p>
+            Tell Genie what you’re hungry for. Find a meal that fits your taste,
+            time and budget in one conversation.
+          </p>
+          <div class="actions">
+            <a class="btn" href="#demo">Try Genie <span>→</span></a
+            ><a class="watch" href="#steps"
+              ><b aria-hidden="true"></b> How it works</a
+            >
+          </div>
+        </div>
+        <div class="art">
+          <div class="orbit"></div>
+          <i class="star">✦</i><i class="star two">✦</i
+          ><i class="star three">✧</i>
+          <div
+            id="stage"
+            tabindex="0"
+            role="img"
+            aria-label="Floating burger. Drag or use left and right arrows to rotate."
+            data-open="1"
+          >
+            <img src="/burger.webp" alt="" /><canvas></canvas>
+          </div>
+          <div class="bubble b1"><span>✦</span> Feeling spicy?</div>
+          <div class="bubble b2">Under ₹300 <span>✓</span></div>
+          <div class="controls">
+            <button id="stack">↓ Stack it</button
+            ><button id="pause" aria-label="Pause animations">II</button>
+          </div>
+        </div>
+      </section>
+      <section class="strip" aria-label="Explore dishes">
+        <div id="belt"></div>
+      </section>
+      <section class="wrap section reveal" id="demo">
+        <div>
+          <div class="eyebrow">✦ INTERACTIVE MENU DEMO</div>
+          <h2>What sounds<br /><em>good today?</em></h2>
+          <p>
+            Try a dish, a budget, or both. Explore sample menu prices without
+            signing in.
+          </p>
+          <label
+            >City
+            <select id="city"></select
+          ></label>
+          <div class="chips">
+            <button>Spicy veg under 300</button><button>Dosa</button
+            ><button>Paneer under 500</button
+            ><button id="surprise">✦ Surprise me</button>
+          </div>
+        </div>
+        <div class="chat">
+          <div class="chathead">
+            <b>✦ Genie</b><small>Local demo · No orders</small>
+          </div>
+          <div id="question"></div>
+          <div id="reply" aria-live="polite"></div>
+          <form id="ask">
+            <input
+              id="query"
+              required
+              maxlength="100"
+              placeholder="Try “dosa under ₹300”"
+              aria-label="Search menu"
+            /><button aria-label="Search">↑</button>
+          </form>
+          <small
+            >Sample matches only. Check ingredients and availability in the
+            app.</small
+          >
+        </div>
+      </section>
+      <section class="wrap section reveal" id="features">
+        <div class="eyebrow">✦ MEET YOUR GENIE</div>
+        <h2>More than a <em>menu.</em></h2>
+        <div id="tabs"></div>
+        <div id="feature" aria-live="polite"></div>
+      </section>
+      <section id="steps" class="wrap section reveal">
+        <div class="eyebrow">✦ HOW IT WORKS</div>
+        <h2>From a craving to <em>your door.</em></h2>
+        <div class="steps">
+          <article>
+            <b>01</b>
+            <h3>Tell Genie</h3>
+            Speak or type in English or Hinglish. Set your diet, allergens and
+            budget.
+          </article>
+          <article>
+            <b>02</b>
+            <h3>Review your cart</h3>
+            Adjust portions, review the total and confirm the demo payment.
+          </article>
+          <article>
+            <b>03</b>
+            <h3>Follow your order</h3>
+            Watch your simulated delivery move from the kitchen to your
+            doorstep.
+          </article>
+        </div>
+        <div class="stats">
+          <div><strong>120</strong>Restaurants</div>
+          <div><strong>3000</strong>Dishes</div>
+          <div><strong>6</strong>Cities</div>
+        </div>
+        <a class="btn" href="/kitchen.html?join=1">Get started →</a>
+      </section>
+    </main>
+    <footer class="wrap">
+      <b>&copy; <span id="tgYear"></span> <a href="/">Twiggy Genie</a>. All rights reserved.</b>
+      <a href="#features">About</a>
+      <a href="/privacy.html">Privacy policy</a>
+      <a href="/terms.html">Terms</a>
+      <a href="/privacy.html#contact">Contact</a>
+    </footer>
+    <script>document.getElementById("tgYear").textContent=new Intl.DateTimeFormat("en-IN",{year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date())</script>
+  </body>
+</html>

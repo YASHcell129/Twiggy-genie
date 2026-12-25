@@ -9,6 +9,7 @@ function Entry({entry:e,name,send,busy}){
  <small>{e.refund?'Refund':'Order'} #{e.order} · {date(e.at)}</small>
  <div className="line"><strong>{e.cancelled?'Cancelled':!e.remaining?'Settled':e.outgoing?'You owe':'Owes you'}</strong><b>{money(e.remaining)}</b></div>
  <details><summary>Original share {money(e.total)} · {money(e.paid)} confirmed</summary>
+ {!e.refund&&e.items.reduce((s,d)=>s+d.price,0)>e.total&&<p>Shared coupon savings · ₹{e.items.reduce((s,d)=>s+d.price,0)-e.total}</p>}
  {e.items.map((d,i)=><div className="line" key={i}><span>{d.name}</span>{money(d.price)}</div>)}
  {e.events.map((v,i)=><p key={i}>{v.action} · {money(v.amount)}<small>{date(v.at)}</small></p>)}
  {e.cancelled&&e.paid>0&&<p>Confirmed payments now appear as a separate refund.</p>}

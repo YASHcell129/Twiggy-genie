@@ -1,3 +1,4 @@
+import {splitCharge} from './offers.mjs'
 import {settlement} from './notifications.mjs'
 import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
@@ -28,14 +29,15 @@ export function book(db,host,key,order){
  if(!key)return
  const row=db.prepare('SELECT shares FROM shared_carts WHERE host=? AND cart_id=?').get(host,key)
  if(!row)throw Error('Group basket unavailable')
- const left=new Map(order.items.map(i=>[i.id,i.quantity]))
+ const charge=splitCharge(order)
+  const left=new Map(order.items.map(i=>[i.id,i.quantity]))
  for(const m of JSON.parse(row.shares)){
  let total=0
  for(const d of m.items){
  if(!left.get(d.id)||order.items.find(i=>i.id===d.id).price!==d.price)throw Error('Group basket changed')
  left.set(d.id,left.get(d.id)-1);total+=d.price
  }
- if(total)insert(db,order.order_id,m.uid,host,total,m.items)
+ if(total)insert(db,order.order_id,m.uid,host,charge(total),m.items)
  }
  db.prepare('DELETE FROM shared_carts WHERE host=?').run(host)
 }

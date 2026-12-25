@@ -1,3 +1,4 @@
+import {offers} from './offers.mjs'
 import {installKitchen} from "./kitchen.mjs"
 import {installTts} from './tts.mjs'
 import {installNotifications} from './notifications.mjs'
@@ -19,6 +20,7 @@ app.use((req,res,next)=>{
  res.set('Cache-Control','no-store');next()
 })
 app.use(express.json({limit:'32kb'}),express.static('public'))
+app.get('/offers', (req,res)=>res.json(offers()))
 app.get('/options',(req,res)=>res.json({cities,allergies}))
 const str=z.string().min(1),n=z.number().positive().optional(),b=z.boolean().optional(),t=str.optional()
 const schemas={
@@ -26,7 +28,7 @@ const schemas={
  get_menu:{restaurant_id:str},
  add_bundle:{ids:z.array(str).min(1).max(100),limit:z.number().positive()},
  add_to_cart:{dish_id:str,quantity:z.number().int().min(0).max(100).optional(),set:b,replace_id:t,max_total:n},
- view_cart:{},preview_order:{},place_order:{confirmation_id:str,confirm_again:b},track_order:{order_id:t},cancel_order:{order_id:str}
+ view_cart:{},preview_order:{coupon:z.string().trim().max(32).optional()},place_order:{confirmation_id:str,confirm_again:b},track_order:{order_id:t},cancel_order:{order_id:str}
 }
 const profile=z.object({diet:z.enum(['veg','nonveg','jain','eggetarian']),city:z.enum(cities),budget:z.number().positive().default(500),allergens:z.array(str).default([]),address:t,lat:z.number().min(-90).max(90).optional(),lng:z.number().min(-180).max(180).optional()})
 install(app,profile)
@@ -81,7 +83,7 @@ const restaurantSchema=z.object({
  open_hours:str,is_open:z.boolean(),price_band:z.number()
 })
 const menu={items:z.array(dishSchema),restaurants:z.array(restaurantSchema),estimated:z.boolean()}
-const cart={items:z.array(dishSchema),total:z.number().nonnegative(),eta:z.number()}
+const cart={items:z.array(dishSchema),total:z.number().nonnegative(),subtotal:z.number().optional(),discount:z.number().optional(),coupon:t,eta:z.number()}
 const order={...cart,rider:t,method:t,order_id:str,time:z.number(),status:str,cancelled:b}
 const outputs={
  search_restaurants:menu,get_menu:menu,add_to_cart:cart,add_bundle:cart,view_cart:cart,

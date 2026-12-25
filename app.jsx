@@ -1,3 +1,4 @@
+import {CouponPanel,Receipt} from './CouponPanel.jsx'
 import {TrackButton,TrackingSheet,mobileTrackingCSS} from './MobileTracking.jsx'
 import {Builder,Compare,Savings,Spending,Rail,Card,Shelf,parseMeal} from './Kitchen.jsx'
 import {hinglish} from './speech.mjs'
@@ -34,7 +35,7 @@ async function api(path,data,onWord){
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
 const stages=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED']
 const diets={veg:'Vegetarian',nonveg:'Non-vegetarian',jain:'Jain',eggetarian:'Eggetarian'}
-function Brand(){return <div className="brand"><i><ChefHat/></i>Twiggy <em>Genie</em></div>}
+function Brand(){return <a className="brand" href="/" aria-label="Twiggy Genie home" style={{color:"inherit",textDecoration:"none"}}><i><ChefHat/></i>Twiggy <em>Genie</em></a>}
 function Fields({opts,p={}}){
  return <div className="fields">
  <label>Full name<input autoComplete="name" name="name" required minLength="2" defaultValue={p.name} placeholder="Your name"/></label>
@@ -52,7 +53,7 @@ function formData(form){
 }
 function Auth({opts,act,error,busy,refresh}){
  const [email,setEmail]=useState('')
- const [reg,setReg]=useState(false),[req,setReq]=useState(),[left,tick]=useState(0)
+ const [reg,setReg]=useState(()=>new URLSearchParams(location.search).get('join')==='1'),[req,setReq]=useState(),[left,tick]=useState(0)
  useEffect(()=>{if(left){const t=setTimeout(()=>tick(left-1),1000);return ()=>clearTimeout(t)}},[left])
  const send=data=>act(async()=>{
  const result=await api('/auth/request',data)
@@ -79,7 +80,7 @@ function Auth({opts,act,error,busy,refresh}){
  {error&&<p role="alert">{error}</p>}
  <button disabled={busy} className="primary">{busy?'Please wait…':req?'Verify and continue':'Send code'}<ArrowRight/></button>
  <button type="button" disabled={busy} onClick={()=>act(()=>req?setReq(null):setReg(!reg))}>{req?'Start over':reg?'Already registered? Sign in':'New here? Create account'}</button>
- </form></article></div>
+ <small style={{textAlign:"center"}}><a href="/">Home</a> · <a href="/privacy.html">Privacy policy</a> · <a href="/terms.html">Terms</a></small></form></article></div>
 }
 function App(){
  const [opts,O]=useState(),[user,U]=useState(),[busy,B]=useState(false),[err,E]=useState('')
@@ -277,6 +278,7 @@ function App(){
  <AlertBell {...{inbox,open}}/>
  <button onClick={()=>open('profile')}><i>{(p.name||p.city)[0]}</i>Profile</button>
  <button title="Sign out" aria-label="Sign out" onClick={()=>act(async()=>{await api('/auth/logout',{});sessionStorage.removeItem('twiggy.party');location.reload()})}><LogOut/></button></header>
+ <festival-pass></festival-pass>
  <div className="layout">
  <Rail {...{open,collapse,small,view,show}} count={pair.length}><Dock open={open} busy={busy}/></Rail>
  <section>
@@ -326,7 +328,7 @@ function App(){
  {c.items.map(d=><div className="item" key={d.id+':'+d.quantity}><b>{d.name}</b><p>{d.restaurant}</p>
  <div className="line"><div className="step"><button disabled={busy||!!user.groupCart} aria-label="Decrease" onClick={()=>change(d,-1)}><Minus/></button>{d.quantity}<button disabled={busy||!!user.groupCart} aria-label="Increase" onClick={()=>change(d,1)}><Plus/></button></div>
  <b>₹{d.price*d.quantity}</b></div></div>)}
- <div className="line"><span>Order total</span><h2>₹{c.total}</h2></div>
+ <div className="line"><span>Subtotal</span><h2>₹{c.total}</h2></div>
  {savings?.swaps.length>0&&<button className="deal" disabled={busy} onClick={()=>open('savings')}><Sparkles/>Save ₹{c.total-savings.total} · Compare swaps</button>}
  <progress value={c.total} max={cap}/><p>₹{cap-c.total} left of ₹{cap} · <button onClick={()=>open('profile')}>Edit budget</button></p>
  <button className="primary" disabled={!c.total||busy} onClick={()=>ask('preview')}>Review order <ArrowRight/></button>
@@ -352,11 +354,11 @@ function App(){
  {panel==='tracking'&&<TrackingSheet {...{live,offset}}/>}
  {panel==='history'&&<Orders {...{user,act,api,refresh,busy,offset}} close={()=>{S('');H([])}}/>}
  {panel==='confirm'&&<><h2>Review your order</h2><p>{p.address} · ~{c.eta} min</p><Summary basket={c}/>
- <button className="primary" disabled={busy} onClick={()=>S('gateway')}>Continue to demo payment · ₹{c.total}</button></>}
- {panel==='gateway'&&<Gateway {...{method,select,busy,pay}} again={!!user.preview?.asked} total={c.total}/>}
+ <CouponPanel {...{busy,api,act,refresh}} preview={user.preview} subtotal={c.total} proceed={()=>S('gateway')}/></>}
+ {panel==='gateway'&&user.preview&&<><Receipt bill={user.preview}/><Gateway {...{method,select,busy,pay}} again={!!user.preview?.asked} total={user.preview.total}/></>}
  {['confirm','gateway'].includes(panel)&&<button disabled={busy} onClick={dismiss}>Back to cart</button>}
  {panel==='processing'&&<div role="status" className="processing"><i/><h2>Processing demo payment…</h2><p>No real charge</p></div>}
- {panel==='success'&&<div className="success"><i><Check/></i><h2>Order placed!</h2><p>Demo payment successful · ₹{user.orders[0]?.total}</p>
+ {panel==='success'&&<div className="success"><i><Check/></i><h2>Order placed!</h2><Receipt bill={user.orders[0]}/><p>Demo payment successful · ₹{user.orders[0]?.total}</p>
  <button className="primary" disabled={busy} onClick={()=>S(matchMedia('(max-width:900px)').matches?'tracking':'history')}>Track delivery</button></div>}
  {message}</dialog></main>
 }

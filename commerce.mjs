@@ -1,3 +1,4 @@
+import {price,verifyPrice} from './offers.mjs'
 import {initNotifications,scheduleOrder,cancelNotices} from './notifications.mjs'
 import {initLedger,atomic,book,voidOrder} from './ledger.mjs'
 import {DatabaseSync} from 'node:sqlite'
@@ -125,18 +126,19 @@ export function run(uid,name,x){
  }
  if(name==='preview_order'){
  const c=cart();check(c.total,'Empty cart')
- s.preview={confirmation_id:randomUUID(),expires:now+300000,total:c.total}
+ s.preview={confirmation_id:randomUUID(),expires:now+300000,...price(c.total,x.coupon,now)}
  save(uid,s);return {...c,...s.preview,extra_required:c.total>2000}
  }
  if(name==='place_order'){
  const c=cart(),v=s.preview
- check(v&&v.confirmation_id===x.confirmation_id&&v.expires>now&&v.total===c.total,'Preview missing, changed or expired')
- if(c.total>2000){
+ check(v&&v.confirmation_id===x.confirmation_id&&v.expires>now&&(v.subtotal??v.total)===c.total,'Preview missing, changed or expired')
+ const bill=verifyPrice(c.total,v,now)
+    if(c.total>2000){
  if(!v.asked){v.asked=true;save(uid,s);return {ask_again:true}}
  check(x.confirm_again,'Confirm again above ₹2000')
  }
  const order_id=randomUUID()
- s.orders.unshift({...c,order_id,time:now,destination:p.address||p.city,rider:['Aman','Kavya','Rohan','Meera','Dev'][parseInt(order_id.slice(0,2),16)%5],method:v.method||'Simulation'});s.cart={};delete s.cartLimit;s.preview=null
+ s.orders.unshift({...c,...bill,order_id,time:now,destination:p.address||p.city,rider:['Aman','Kavya','Rohan','Meera','Dev'][parseInt(order_id.slice(0,2),16)%5],method:v.method||'Simulation'});s.cart={};delete s.cartLimit;s.preview=null
  atomic(db,()=>{
  book(db,uid,s.groupCart,s.orders[0])
  scheduleOrder(db,uid,s.orders[0])
