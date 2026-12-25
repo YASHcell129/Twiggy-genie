@@ -4,7 +4,7 @@ import {installNotifications} from './notifications.mjs'
 import {installGroup} from './group.mjs'
 import {installPicks} from './picks.mjs'
 import express from 'express'
-import {install,local} from './auth.mjs'
+import {install,local,sessionUser} from './auth.mjs'
 import {z} from 'zod'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -36,6 +36,28 @@ installNotifications(app,db)
 installPicks(app)
 installGroup(app)
 app.get('/shield',(req,res)=>res.json(run(req.uid,'shield',{})))
+// Stream only the signed-in user's changing delivery state. Recheck session on each tick.
+app.get('/order-events',(req,res)=>{
+ res.set({'Content-Type':'text/event-stream','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'})
+ res.flushHeaders()
+ let previous='',last=0
+ const timer=setInterval(publish,1000)
+ res.on('close',()=>clearInterval(timer))
+ function publish(){
+ try{
+ if(sessionUser(req.token)!==req.uid)return res.end()
+ const orders=state(req.uid).orders.map(o=>({...o,status:status(o)}))
+ const active=orders.filter(o=>!['CANCELLED','DELIVERED'].includes(o.status))
+ const latest=orders.slice(0,10).map(({order_id,status})=>({order_id,status}))
+ const data=JSON.stringify({active,latest})
+ if(data!==previous){
+ res.write('data: '+data+'\n\n')
+ previous=data;last=Date.now()
+ }else if(Date.now()-last>=15000){res.write(': ping\n\n');last=Date.now()}
+ }catch{res.end()}
+ }
+ publish()
+})
 app.get('/active-orders',(req,res)=>{
  const active=state(req.uid).orders.map(o=>({...o,status:status(o)})).filter(o=>!['CANCELLED','DELIVERED'].includes(o.status))
  res.json({active,now:Date.now()})

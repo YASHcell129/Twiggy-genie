@@ -125,17 +125,30 @@ function App(){
  return u
  }
  useEffect(()=>{api('/options').then(O).catch(e=>E(e.message));refresh().catch(()=>U(null))},[])
+ const [delivery,setDelivery]=useState([])
+ const signedIn=!!user
  useEffect(()=>{
- if(!user)return
- let current=true
- const timer=setInterval(async()=>{
- try{
- const result=await api('/active-orders')
- if(current)R(result.active)
- }catch(e){if(current)E(e.message)}
+ if(!signedIn)return
+ let stream,timer,current=true
+ function fallback(){
+ if(timer||!current)return
+ timer=setInterval(async()=>{
+ try{const data=await api('/active-orders');if(current&&timer)R(data.active)}
+ catch(e){if(current)E(e.message)}
  },3000)
- return ()=>{current=false;clearInterval(timer)}
- },[user])
+ }
+ if(window.EventSource){
+ stream=new EventSource('/order-events')
+ stream.onmessage=e=>{
+ if(!current)return
+ clearInterval(timer);timer=null
+ const data=JSON.parse(e.data)
+ R(data.active);setDelivery(data.latest)
+ }
+ stream.onerror=fallback
+ }else fallback()
+ return ()=>{current=false;clearInterval(timer);stream?.close()}
+ },[signedIn])
  useEffect(()=>{if(panel)dialog.current?.showModal();else dialog.current?.close()},[panel])
  useEffect(()=>{if(history.at(-1)?.browse)document.querySelector('.browse')?.closest('.turn')?.scrollIntoView({block:'start'})
  else if(history.length)end.current?.scrollIntoView({block:'nearest'})},[history])
@@ -275,9 +288,15 @@ function App(){
  <div className="tools"><button onClick={()=>open('profile')}><Salad/>{diets[p.diet]}</button><button onClick={()=>open('profile')}><Wallet/>₹{p.budget} budget</button><button onClick={()=>open('profile')}><SlidersHorizontal/>{p.allergens.length} exclusions</button>
  {window.speechSynthesis&&<VoiceSwitch {...{speak,busy,listening}} toggle={toggleVoice}/>}
  {history.length>0&&<button onClick={()=>show('home')}>Clear chat</button>}</div>
+ {delivery.length>0&&<div role="status" aria-label="Delivery updates">
+ {delivery.filter(o=>live.some(x=>x.order_id===o.order_id)||history.some(h=>h.order?.order_id===o.order_id)).map(o=>
+ <button key={o.order_id} onClick={()=>open(live.some(x=>x.order_id===o.order_id)?'tracking':'history')}>
+ <ShoppingBag/> #{o.order_id.slice(0,8)} · {({PLACED:'Order received',ACCEPTED:'Kitchen confirmed',PREPARING:'Preparing your meal',OUT_FOR_DELIVERY:'On the way',DELIVERED:'Delivered',CANCELLED:'Cancelled'})[o.status]} <ArrowRight/>
+ </button>)}</div>}
  {history.map((h,j)=><div className="turn" key={j}>
  <div className="mine">{h.text}</div>
  <p><Sparkles/> {h.message}</p>
+ {h.offer&&j===history.length-1&&<div className="chips"><button disabled={busy} onClick={()=>ask('show alternatives')}>Show alternatives</button><button disabled={busy} onClick={()=>ask('no')}>No thanks</button></div>}
  {h.trace?.length>0&&<small>{h.trace.join(' → ')}</small>}
  {h.items?.length>0&&!history.slice(j+1).some(v=>v.items||v.order||v.refused)&&<><div className="sort">{['Recommended','Cheapest','Fastest','Top rated'].map(x=><button disabled={busy} key={x} aria-pressed={tab===x} onClick={()=>sort(x)}>{x}</button>)}</div><div className={h.browse?'cards browse':'cards'} key={tab}>{[...h.items].sort((a,b)=>tab==='Cheapest'?a.price-b.price:tab==='Fastest'?a.eta-b.eta:tab==='Top rated'?b.rating-a.rating:0).map(d=><Card chat key={d.id} d={d} k={k}/>)}</div></>}</div>)}
  {busy&&!panel&&(partial?<p>{partial}</p>:<Thinking hi={/bhai|dikha|hai|aur|mujhe|andar|chahiye/i.test(pending)}/>)}

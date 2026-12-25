@@ -41,6 +41,8 @@ setInterval(()=>{
  for(const [id,p] of pending)if(p.exp<Date.now())pending.delete(id)
  for(const [key,a] of limits)if(a.at(-1)<Date.now()-3600000)limits.delete(key)
 },60000).unref()
+const session=db.prepare('SELECT uid FROM sessions WHERE token=? AND expires>?')
+export const sessionUser=token=>session.get(hash(token||''),Date.now())?.uid
 export function install(app,profile){
  app.post('/auth/request',async(req,res)=>{
  const email=emailSchema.parse(req.body.email)
@@ -87,7 +89,7 @@ export function install(app,profile){
  app.use((req,res,next)=>{
  const bearer=req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1]
  req.token=bearer||(req.path!=='/mcp'&&req.headers.cookie?.match(/(?:^|; *)twiggy=([^;]+)/)?.[1])
- req.uid=db.prepare('SELECT uid FROM sessions WHERE token=? AND expires>?').get(hash(req.token||''),Date.now())?.uid
+ req.uid=sessionUser(req.token)
  if(!req.uid)return res.status(401).json({error:'Please sign in again.'})
  next()
  })
