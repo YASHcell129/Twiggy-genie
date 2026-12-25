@@ -24,7 +24,7 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  const [featured,feature]=useState(false)
  const controls=useRef({})
  useEffect(()=>{
- let stopped=false,paused=false,mic=null,timer,watch,epoch=0,empty=0,pending=false,locale=lang,options=[],pick=null,page=0,last='',handoff=false
+ let awaitingOptions=false,stopped=false,paused=false,mic=null,timer,watch,epoch=0,empty=0,pending=false,locale=lang,options=[],pick=null,page=0,last='',handoff=false
  const hi=()=>locale==='hi-IN'
  const valid=n=>!stopped&&!paused&&epoch===n
  function silence(){
@@ -91,13 +91,14 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  cmd=d.id
  }
  if(pick&&/^(no|nahi|नहीं)$/.test(q))cmd=hi()?'ye nahi':'not this'
- if(cmd!=='ye nahi'&&cmd!=='not this'&&!/^d\d{4}$/i.test(cmd)&&/^(yes|yeah|haan|ha|हाँ|हां|confirm|no|nahi|नहीं)$/.test(q)){
+ if(!awaitingOptions&&cmd!=='ye nahi'&&cmd!=='not this'&&!/^d\d{4}$/i.test(cmd)&&/^(yes|yeah|haan|ha|हाँ|हां|confirm|no|nahi|नहीं)$/.test(q)){
  speak(hi()?'डिश का नंबर बोलें, या कार्ट देखने के लिए चेकआउट बोलें।':'Say an option number, another dish, or checkout to review your cart.');return
  }
  P('Thinking');pending=true
  try{
  const result=await turn(cmd,hinglish(raw),locale)
  if(stopped)return
+ awaitingOptions=!!result.offer
  if(result.language)locale=result.language
  handoff=!!result.preview
  if(result.items?.length){options=result.items;pick=result.recommended?result:null;page=0;if(!paused)present();return}

@@ -1,3 +1,4 @@
+import {offer} from './alternatives.mjs'
 import {recommend} from './picks.mjs'
 import {preferences,base} from './waiter.mjs'
 import {normalize,intent} from './speech.mjs'
@@ -89,6 +90,7 @@ export async function converse({original,s,m,call,reply,say,previousPick}){
  if(why&&anchor)ordered.sort((a,b)=>Number(b.id===anchor.id)-Number(a.id===anchor.id))
  if(!ordered.length||why&&ordered[0]?.id!==anchor?.id){
  Object.assign(m,{items:[],pool:[],pick:null,swap:undefined,limit})
+ if(!why&&!reuse&&!cheaper&&!faster&&!other&&dish)return await offer({s,m,call,say,reply,filters:params,quantity,limit,left:limit-cart.total,term:dish})
  const en='No match with those limits. Should we try another dish?'
  return reply(say(en,'In limits mein match nahi mila. Doosri dish dekhein?'),{spokenHi:'इन शर्तों में कोई विकल्प नहीं मिला। कोई और डिश देखें?',spokenEn:en,ask:true})
  }

@@ -1,3 +1,4 @@
+import {offer,answerOffer} from './alternatives.mjs'
 import {multi} from './multi.mjs'
 import {allowed} from './waiter.mjs'
 import {converse,diverse} from './conversation.mjs'
@@ -81,6 +82,11 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  await client.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:'+port+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+token}}}))
  const s=state(uid);let q=text.trim().toLowerCase().replace(/[.!?]+$/,'')
  const ask=(en,h)=>reply(say(en,h),{ask:true})
+ if(checkout)delete m.offer
+ if(m.offer){
+ const response=await answerOffer({s,m,q:normalize(original),call,reply,say,diverse})
+ if(response)return response
+ }
  const previousPick=m.pick
  m.pick=null
  if(review==='hold'||review==='clarify'){
@@ -134,6 +140,29 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  if(/^(cart|view cart|show cart|cart dikhao)$/.test(q)){
  const c=await call('view_cart')
  return reply(c.items.map(d=>d.quantity+' × '+d.name).join(', ')+say(' Total ₹',' Kul ₹')+c.total,{spokenHi:c.items.map(d=>d.name+' की '+d.quantity+' प्लेट').join(', ')+'। कुल '+c.total+' रुपये।'})
+ }
+ // Resolve an explicit replacement against the basket, never its insertion order.
+ const swapQuery=normalize(original)
+ if(/\b(?:swap|replace)\b/.test(swapQuery)){
+ Object.assign(m,{items:[],pool:null,swap:undefined,quantity:1,topic:undefined,limit:undefined})
+ if(intent(swapQuery).negative)return ask('What should I change?','Kya badalna hai?')
+ const basket=await call('view_cart')
+ const parts=swapQuery.split(/\b(?:swap|replace)\b/).at(-1).trim().split(/\s+(?:for|with|to)\s+/)
+ const target=parts[0].replace(/\b(?:the|my|please|it|this|that)\b/g,'').trim()
+ const matches=basket.items.filter(d=>!target||d.name.toLowerCase().includes(target))
+ if(matches.length!==1)return ask('Which cart item should I replace? '+basket.items.map(d=>d.name).join(', '),'Cart mein kaunsi dish badalun? '+basket.items.map(d=>d.name).join(', '))
+ const old=matches[0],request=parts[1]||''
+ const milder=/less spicy|mild|kam (?:spicy|teekha|tikha)/.test(request)
+ const query=names.find(n=>request.includes(n))||request.match(/\b(?:paneer|dosa|rice|biryani|noodles|thali|salad|chicken|pasta)\b/)?.[0]
+ if(!query&&!/something else|another dish/.test(request)&&!milder)return ask('What should replace '+old.name+'?',old.name+' ki jagah kya chahiye?')
+ const limit=Math.min(s.profile.budget,s.cartLimit??Infinity,intent(swapQuery).cap??Infinity)
+ const max_price=Math.floor((limit-basket.total+old.price*old.quantity)/old.quantity)
+ const candidates=max_price>0?(await call('search_restaurants',{all_matches:true,max_price,query})).items:[]
+ const valid=candidates.filter(d=>!s.cart[d.id]&&(!milder||d.spice_level<old.spice_level))
+ if(!valid.length)return reply(say('No suitable replacement. Your cart is unchanged.','Match nahi mila. Cart wahi hai.'),{refused:true})
+ const pool=diverse(recommend(s,valid).ranked)
+ Object.assign(m,{items:pool.slice(0,7),pool,swap:old.id,limit,quantity:old.quantity})
+ return reply(say('Choose a replacement for ','Iski jagah ek dish chuno • ')+old.quantity+' × '+old.name,{items:m.items,quantity:old.quantity})
  }
  const batch=await multi({original,m,s,call,reply,say})
  if(batch)return batch
@@ -208,7 +237,7 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  if(!id)return ask('Which dish should I add?','Kaunsi dish add karun?')
  const c=await call('add_to_cart',{dish_id:id,quantity:double?2:m.quantity,set:double,max_total:m.limit,replace_id:m.swap})
  const d=c.items.find(v=>v.id===id)
- m.focus=id;m.pick=null;delete m.swap
+ m.focus=id;m.pick=null;if(m.swap){m.items=[];m.pool=null;m.quantity=1}delete m.swap
  return reply(say('Added to cart','Cart mein add ho gaya')+' · '+d.quantity+' × '+d.name+' · ₹'+c.total+say('. Add more or review your order.','. Aur kuch add karna hai ya checkout karna hai?'),{added:true,cart:c})
  }
  if(/^(something nice|food|kuch khana hai)$/.test(q))return reply(say('Something spicy, something light, or should I pick for you?','Teekha, halka, ya main suggest karun?'),{ask:true,spokenHi:'कुछ तीखा, कुछ हल्का, या मैं आपके लिए चुनूँ?'})
@@ -252,23 +281,22 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  m.pool=null;m.pick=d.id;m.focus=d.id;m.items=[d]
  return reply(d.name+' · ₹'+d.price+' · ~'+d.eta+' min'+say('. Add it?', '. Add karun?'),{items:[d]})
  }
- const swap=/swap|less spicy|kam spicy/.test(q)&&last
  const price=q.match(/(?:under|below|₹|budget)\s*₹?\s*(\d+)|(\d+)\s*(?:ke andar|se kam|rupees|rupaye)/)
  const requested=handsFree&&intent(q).cap!==undefined?intent(q).cap:price?Number(price[1]||price[2]):a.max_price
  const limit=Math.min(requested??s.profile.budget,s.cartLimit??Infinity,s.profile.budget)
- const quantity=(handsFree?intent(q).amount:undefined)??(Number(q.match(/(?:order|add|get) (\d+)/)?.[1])||(/for two/.test(q)?2:a.quantity||1))
+ const restaurant=original.toLowerCase().match(/from ([a-z ]+ \d+)/)?.[1]
+ const quantity=(handsFree&&!restaurant?intent(q).amount:undefined)??(Number(q.match(/(?:order|add|get) (\d+)/)?.[1])||(/for two/.test(q)?2:a.quantity||1))
  if(!Number.isInteger(quantity)||quantity<1||quantity>100)return ask('How many portions?','Kitni plates chahiye?')
  const spicy=/spicy|teekha|tikha/.test(q)
- const restaurant=q.match(/from ([a-z ]+ \d+)/)?.[1]
  if(restaurant)terms.splice(0,terms.length,restaurant)
- if(!terms.length&&a.query&&!swap)terms.push(a.query)
- if(!terms.length&&!swap&&!spicy&&!/veg|jain|vegetarian|light/.test(q)&&!sort)return ask('Which dish or cuisine?','Kaunsi dish ya cuisine chahiye?')
+ if(!terms.length&&a.query)terms.push(a.query)
+ if(!terms.length&&!spicy&&!/veg|jain|vegetarian|light/.test(q)&&!sort)return ask('Which dish or cuisine?','Kaunsi dish ya cuisine chahiye?')
  const c=await call('view_cart')
- const left=limit-c.total+(swap?c.items.find(d=>d.id===last).price*s.cart[last]:0)
+ const left=limit-c.total
  if(left<quantity)return reply(say('No room in your budget. Edit budget or remove an item.','Budget mein jagah nahi hai. Budget badhao ya item hatao.'),{refused:true})
  const filters={sort,max_price:Math.floor(left/quantity),max_eta:Number(q.match(/(\d+)\s*min/)?.[1])||a.max_eta,veg:!(/non[ -]?veg/.test(q))&&/vegetarian|\bveg\b/.test(q),jain:q.includes('jain'),min_spice:spicy?4:a.min_spice,exclude:allergies.filter(x=>q.includes(x.replace('_',' '))&&/free|no |without|allerg|bina|nahi/.test(q))}
- if(swap||/mild|kam spicy|less spicy|not spicy/.test(q)){delete filters.min_spice;filters.max_spice=2}
- Object.assign(m,{pool:null,pick:null,items:[],quantity,limit:requested||undefined,swap:swap||undefined,focus:null})
+ if(/mild|kam spicy|less spicy|not spicy/.test(q)){delete filters.min_spice;filters.max_spice=2}
+ Object.assign(m,{pool:null,pick:null,items:[],quantity,limit:requested||undefined,swap:undefined,focus:null})
  m.topic=terms.length===1&&!restaurant?terms[0]:undefined
  m.limits={veg:filters.veg,jain:filters.jain,max_eta:filters.max_eta,heat:filters.max_spice===2?'mild':filters.min_spice===4?'hot':undefined}
  const missing=[]
@@ -278,7 +306,7 @@ export async function chat(uid,token,text,port,checkout,handsFree=false,voiceLoc
  m.items.push(...result.items.slice(0,terms.length>1?4:result.items.length))
  }
  m.items=[...new Map(m.items.map(d=>[d.id,d])).values()]
- if(!m.items.length)return reply(say('No match within ₹'+left+'. Try a different dish or edit your budget.','₹'+left+' mein match nahi mila. Dusri dish try karein ya budget badhayein?'),{refused:true})
+ if(!m.items.length)return await offer({s,m,call,say,reply,filters,quantity,limit,left,term:terms.length===1?terms[0]:undefined})
  m.items=recommend(s,m.items).ranked
  if(sort)m.items.sort(compare)
  if(!sort)m.items=diverse(m.items)

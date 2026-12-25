@@ -149,3 +149,17 @@ export function run(uid,name,x){
  if(name==='cancel_order'){check(['PLACED','ACCEPTED'].includes(status(o)),'Cancellation window closed');o.cancelled=true;atomic(db,()=>{cancelNotices(db,uid,o.order_id);voidOrder(db,o.order_id);save(uid,s)})}
  const {destination,...summary}=o;return {...summary,status:status(o)}
 }
+
+// Aggregate availability only. Actual choices must pass the authenticated search tool.
+export function localSupply(city,query){
+ const term=query?.trim().toLowerCase()||''
+ const open=new Map(restaurants.filter(r=>r.city===city&&r.is_open).map(r=>[r.id,r]))
+ let cheapest=Infinity,match=Infinity
+ for(const d of dishes){
+ const r=open.get(d.restaurant_id)
+ if(!r)continue
+ cheapest=Math.min(cheapest,d.price)
+ if(!term||d.name.toLowerCase().includes(term)||r.cuisine.toLowerCase().includes(term)||r.name.toLowerCase()===term)match=Math.min(match,d.price)
+ }
+ return {cheapest,match}
+}
