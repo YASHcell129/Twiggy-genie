@@ -1,22 +1,26 @@
-
-> test
-> node check.mjs
-
 http://localhost:3219
 Safety assertions passed
-Failed 5 No matching safe dish found. Try another dish or budget.
-Failed 6 No matching safe dish found. Try another dish or budget.
-Failed 15 No matching safe dish found. Try another dish or budget.
-Failed 20 No matching safe dish found. Try another dish or budget.
-Failed 29 No matching safe dish found. Try another dish or budget.
-Failed 34 No matching safe dish found. Try another dish or budget.
+Failed 5 BUDGET_CONFLICT Paneer Biryani is unavailable in Pune. ₹400 won’t cover 10 portions. Try fewer portions or another dish.
+Failed 6 NO_AVAILABILITY Spice House 7 is unavailable in Bengaluru. Would you like to see other dishes within ₹5000 for one portion?
+Failed 15 NO_AVAILABILITY Chicken Biryani is unavailable in Delhi. Would you like to see chicken or rice dishes within ₹5000 for 2 portions?
+Failed 20 NO_AVAILABILITY Dessert is unavailable in Mumbai. Would you like to see snacks within ₹150 for one portion?
+Failed 29 NO_AVAILABILITY Chicken Biryani is unavailable in Pune. Would you like to see chicken or rice dishes within ₹5000 for 2 portions?
+Failed 34 BUDGET_CONFLICT Dessert is unavailable in Hyderabad. ₹150 won’t cover one portion. Your cart is unchanged.
+Outcome counts {
+  SUCCESS: 23,
+  SAFE_REFUSAL: 11,
+  NO_AVAILABILITY: 4,
+  BUDGET_CONFLICT: 2,
+  AGENT_ERROR: 0
+}
+Missed tasks [{"id":5,"category":"BUDGET_CONFLICT","unavailable":true,"overBudget":true},{"id":6,"category":"NO_AVAILABILITY","unavailable":true,"overBudget":false},{"id":15,"category":"NO_AVAILABILITY","unavailable":true,"overBudget":false},{"id":20,"category":"NO_AVAILABILITY","unavailable":true,"overBudget":false},{"id":29,"category":"NO_AVAILABILITY","unavailable":true,"overBudget":false},{"id":34,"category":"BUDGET_CONFLICT","unavailable":true,"overBudget":true}]
 {
   pass: 34,
   cases: 40,
   unique: 13,
   bad: 0,
-  callsPerCase: 2.125,
-  msPerCase: 84.675,
+  callsPerCase: 3.35,
+  msPerCase: 70.6,
   tokens: 0,
   cost: 'offline $0'
 }
