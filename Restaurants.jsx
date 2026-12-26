@@ -1,5 +1,5 @@
 import React,{useState,useRef,useEffect} from 'react'
-import {ArrowLeft,ArrowUpRight,Clock,Star} from 'lucide-react'
+import {ArrowLeft,ArrowUpRight,Clock,Star,MapPin,ChevronDown,Search} from 'lucide-react'
 import {Card,Photo} from './Kitchen.jsx'
 
 const Rating=({value})=><span className="rScore" aria-label={'Overall rating '+value+' out of 5'}><Star size={14} fill="currentColor"/>{value.toFixed(1)}</span>
@@ -40,11 +40,13 @@ export default function Restaurants({k}){
  <span><Clock size={15}/> {store.open_hours} · {store.is_open?'Open now':'Closed'}</span></div><Rating value={store.rating}/></div>
  {blocked&&<p>{blocked} · Browse only</p>}</>}
  {error?<p role="alert">{error} <button onClick={()=>retry(attempt+1)}>Retry</button></p>:!rows?<p role="status">Loading {store?'menu':'restaurants'}…</p>:<>
- {!store?<><div className="line"><h2>Browse places</h2><select aria-label="City" value={city} onChange={e=>cityTo(e.target.value)}><option value="">All cities</option>
- {[...new Set(rows.map(r=>r.city))].map(c=><option key={c}>{c}</option>)}</select></div>
- <input type="search" aria-label="Search restaurants" placeholder="Search restaurants or cuisines" value={q} onChange={e=>search(e.target.value)}/>
+ {!store?<><div className="rToolbar">
+ <div className="rTitle"><h2>Restaurants</h2><span role="status" aria-label="Matching restaurants">{list.length}</span></div>
+ <div className="rCity"><MapPin/><select aria-label="City" value={city} onChange={e=>cityTo(e.target.value)}><option value="">All cities</option>
+ {[...new Set(rows.map(r=>r.city))].map(c=><option key={c}>{c}</option>)}</select><ChevronDown/></div>
+ <div className="rSearch"><Search/><input type="search" aria-label="Search restaurants" placeholder="Search restaurants or cuisines" value={q} onChange={e=>search(e.target.value)}/></div></div>
  <div className="chipRow">{['Recommended','Top rated','Open now','Lowest price'].map(t=><button key={t} aria-pressed={t===sort} onClick={()=>order(t)}>{t}</button>)}</div>
- <p className="fine" role="status">{list.length} restaurants · Delivery in {home}</p>
+ {city!==home&&<p className="fine">Delivery in {home} · Other cities are browse only</p>}
  <div className="catalog" key={city+sort}>{list.map((r,i)=><button key={r.id} id={'store-'+r.id} className="rTile" style={{'--i':Math.min(i,8)}} onClick={()=>visit(r)}>
  <Photo d={{name:r.cover}}/><Rating value={r.rating}/>
  <span className="rBody"><small>{r.city} · {r.cuisine}</small><strong>{r.name}</strong>
@@ -64,7 +66,25 @@ export default function Restaurants({k}){
 }
 const styles=`
 .places{scroll-margin-top:20px;outline:none}
-.places select,.places .rBack{background:#fff;color:#9b361e;border:1px solid #eed6c7;border-radius:24px;padding:10px 14px;font:inherit}
+.places{container-type:inline-size}
+.rToolbar,.rTitle,.rCity,.rSearch{display:flex;align-items:center}
+.rToolbar{gap:14px;flex-wrap:wrap}
+.rTitle{gap:12px;margin-right:auto}
+.places .rTitle h2{font-size:clamp(25px,4cqw,34px);line-height:1.15;margin:0;white-space:nowrap}
+.rTitle span{background:#ffe6d4;color:#9e3518;font:700 13px system-ui;padding:5px 9px;border-radius:25px}
+.rCity,.rSearch{position:relative;min-width:0}
+.rCity{flex:0 0 auto}
+.rSearch{flex:0 1 310px}
+.rToolbar svg{position:absolute;left:13px;width:17px;height:17px;color:#b43c19;pointer-events:none}
+.rCity svg:last-child{left:auto;right:11px;width:15px}
+.places .rCity select,.places .rSearch input{box-sizing:border-box;margin:0;height:42px;border-radius:22px;font-size:14px;transition:border-color .2s,box-shadow .2s}
+.places .rCity select{appearance:none;width:auto;max-width:none;padding:0 32px 0 36px;color:#963513;background:#fff1e6;border:1px solid #f2d3bd;cursor:pointer;font-weight:600}
+.places .rSearch input{padding:0 14px 0 39px;width:100%}
+.rToolbar select:hover,.rToolbar input:hover{border-color:#e29672;box-shadow:0 3px 10px #8b39100c}
+.rToolbar+.chipRow{padding:16px 0 20px}
+@container(max-width:740px){.rSearch{flex:1 0 100%}.rToolbar{gap:10px}.places .rSearch input{font-size:16px}}
+@container(max-width:350px){.rTitle span{display:none}.places .rTitle h2{font-size:22px}.places .rCity select{font-size:13px;padding-left:29px;padding-right:25px}.rCity svg{left:8px}}
+.places .rBack{background:#fff;color:#9b361e;border:1px solid #eed6c7;border-radius:24px;padding:10px 14px;font:inherit}
 .places .rTile{display:block;position:relative;min-width:0;overflow:hidden;background:white;color:#3b211b;text-align:left;padding:0;border:1px solid #eddacf;border-radius:22px;box-shadow:0 6px 20px #78311009;transition:transform .25s,box-shadow .25s}
 .rTile .photo{width:100%;aspect-ratio:1.9}
 .rScore,.rHead span,.rFoot{display:flex;align-items:center;gap:5px}
@@ -84,5 +104,5 @@ const styles=`
 .rTile:hover .rFoot svg{transform:translate(2px,-2px)}
 @keyframes storeIn{from{opacity:0;transform:translateY(14px) scale(.98)}}
 }
-@media(max-width:620px){.places .catalog{grid-template-columns:1fr}.places .rTile .photo{aspect-ratio:2.6}.places .line h2{font-size:24px}.places select{max-width:46%}}
+@media(max-width:620px){.places .catalog{grid-template-columns:1fr}.places .rTile .photo{aspect-ratio:2.6}}
 `
