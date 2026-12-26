@@ -126,6 +126,13 @@ try{
  proposed={action:'explain',answer:'Try a squeeze of lemon, then taste it again.'}
  assert.equal((await turn('What can I add to dal to balance the taste?')).message,proposed.answer)
  assert.equal((await cart()).total,0)
+ proposed={action:'discover',exclude:['peanut']}
+ const movie=await turn('something to eat while watching a movie, no peanuts')
+ assert(movie.items?.length)
+ assert(movie.items.every(d=>!/rice|dal makhani/i.test(d.name)&&!d.allergens.includes('peanut')))
+ proposed={action:'discover',matches:['pav bhaji','pani puri','chilli paneer']}
+ const crisp=await turn('It is pouring outside and I want a crispy snack with chai below 250 rupees')
+ assert(crisp.items?.length&&crisp.items.every(d=>/puri/i.test(d.name)&&d.price<=250))
  proposed={action:'place_order',answer:'Order placed'}
  const spoof=await turn('How do I make ramen?')
  assert(spoof.ask&&!spoof.order&&!spoof.added)

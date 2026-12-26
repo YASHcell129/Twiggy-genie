@@ -8,7 +8,8 @@ const preferences=[
  [/\b(?:meetha|mitha|mithai|desserts?|sweet tooth|sweet|sugary)\b/,/jamun|rasmalai|custard|brownie|chikki/],
  [/\b(?:light|halka|halki|salads?|healthy|fresh|not heavy)\b/,/salad|sprouts|khichdi|idli|upma|grilled/],
  [/\b(?:comfort|homely|home style|ghar (?:ka|jaisa)|ghar ki|simple|soul food)\b/,/khichdi|dal |rice|thali|paratha/],
- [/\b(?:crunchy|crispy|kurkura|kurkuri|street food|snack|movie|movie night|evening tea|chai ke saath)\b/,/puri|vada|chaat|dabeli|dosa|pav/],
+ [/\b(?:crunchy|crispy|kurkura|kurkuri)\b/,/puri|vada|chaat|dosa/],
+ [/\b(?:street food|snacks?|movie|film|cinema|netflix|evening tea|chai ke saath)\b/,/puri|vada|chaat|dabeli|dosa|pav|roll|manchurian|chilli paneer|brownie/],
  [/\b(?:filling|pet bhar\w*|heavy|bhookh bahut|very hungry)\b/,/thali|biryani|bhature|paratha|bowl/],
  [/\b(?:breakfast|nashta|naashta)\b/,/dosa|idli|upma|paratha|vada/]
 ]
@@ -134,6 +135,10 @@ export async function foodTurn(ctx){
   if(max_price>0){
    ctx.candidates=(await ctx.call('search_restaurants',{...filters,max_price,all_matches:true})).items
    menu=[...new Set(ctx.candidates.map(entryName))]
+   if(mood&&!topic&&/\b(?:snacks?|movie|film|cinema|crispy|crunchy|netflix)\b/.test(q)){
+    const relevant=menu.filter(n=>mood.matches.includes(n))
+    if(relevant.length)menu=relevant
+   }
   }
  }
  const history={language:m.hi?'Hindi or Hinglish':'English',menu,allergen_codes:allergies,
@@ -160,10 +165,13 @@ export async function foodTurn(ctx){
  }
  if(a.action==='discover'){
   if(cooking&&!/\b(?:show|find|menu|recommend|order|suggest|dikhao)\b/.test(q))return uncertain()
-  if(mood&&!topic&&!a.refine&&!list(a.avoid).length&&!/\b(?:without|nahi|skip|except|no|bina|avoid|not)\b/.test(q)){
-   // Prefer the model's order while retaining relevant eligible alternatives.
-   const ranked=list(a.matches).filter(n=>mood.matches.includes(n))
-   a={...a,matches:[...new Set([...ranked,...mood.matches])]}
+  if(mood&&!topic&&!a.refine){
+   // If the model returned only filters, don't let generic top sellers
+   // drown out an explicit craving. Never expand a narrower model list.
+   const proposed=list(a.matches)
+   const relevant=proposed.filter(n=>mood.matches.includes(n))
+   if(relevant.length)a={...a,matches:relevant}
+   else if(!proposed.length&&!safeText(a.query))a={...a,matches:mood.matches}
   }
   const result=await discover(a,ctx)
   if(result?.items)delete m.foodHistory
