@@ -8,7 +8,7 @@ const preferences=[
  [/\b(?:protein|protin|gym|workout|muscle)\b/,/sprouts|paneer|chicken|egg|chole|dal |fish|prawn|quinoa/],
  [/\b(?:meetha|mitha|mithai|desserts?|sweet tooth|sweet|sugary)\b/,/jamun|rasmalai|custard|brownie|chikki/],
  [/\b(?:light|halka|halki|salads?|healthy|fresh|not heavy)\b/,/salad|sprouts|khichdi|idli|upma|grilled/],
- [/\b(?:comfort|homely|home style|ghar (?:ka|jaisa)|ghar ki|simple|soul food)\b/,/khichdi|dal |rice|thali|paratha/],
+ [/\b(?:comfort|homely|home[ -]?(?:style|cooked|made)|ghar (?:ka|ki|jais[aei]|jes[aei])|simple|soul food)\b/,/khichdi|dal |jeera rice|curd rice|thali|paratha|rajma|roti/],
  [/\b(?:crunchy|crispy|kurkura|kurkuri)\b/,/puri|vada|chaat|dosa/],
  [/\b(?:street food|snacks?|movie|film|cinema|netflix|evening tea|chai ke saath)\b/,/puri|vada|chaat|dabeli|dosa|pav|roll|manchurian|chilli paneer|brownie/],
  [/\b(?:filling|pet bhar\w*|heavy|bhookh bahut|very hungry)\b/,/thali|biryani|bhature|paratha|bowl/],
@@ -26,7 +26,8 @@ function localTaste(q,names){
  if(!tags.length)return
  const term=names.find(n=>q.includes(n))||q.match(category)?.[0]
  const matches=names.filter(n=>tags.every(([,re])=>re.test(n))&&(!term||n.includes(term)))
- if(matches.length)return {action:'discover',matches}
+ // Catalogue names are sorted by string length, not desirability.
+ if(matches.length)return {action:'discover',matches,unranked:true}
 }
 
 function constraints(q,a,allergies){
@@ -85,7 +86,7 @@ async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,divers
  const ranked=diverse(recommend(s,rows,null,meal?.hour).ranked)
  const sort=['price','eta','rating'].includes(a.sort)?a.sort:null
  if(sort)ranked.sort((x,y)=>(x[sort]-y[sort])*(sort==='rating'?-1:1))
- else if(matches.length){
+ else if(matches.length&&!a.unranked){
   const weight=d=>matches.indexOf(entryName(d))
   const seen=new Set()
   const unique=[],rest=[]
@@ -93,7 +94,7 @@ async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,divers
   ranked.splice(0,ranked.length,...unique.sort((a,b)=>weight(a)-weight(b)),...rest)
  }
  if(a.mealPick&&!sort){
-  ranked.sort((x,y)=>Number(meal.pattern.test(y.name))-Number(meal.pattern.test(x.name)))
+  ranked.sort((x,y)=>Number(meal.pattern.test(entryName(y)))-Number(meal.pattern.test(entryName(x))))
  }
  const items=ranked.slice(0,7)
  Object.assign(m,{items,pool:ranked,detail:null,pick:null,swap:undefined,quantity:qty,limit,
@@ -212,7 +213,7 @@ export async function foodTurn(ctx){
    const proposed=list(a.matches)
    const relevant=proposed.filter(n=>mood.matches.includes(n))
    if(relevant.length)a={...a,matches:relevant}
-   else if(!proposed.length&&!safeText(a.query))a={...a,matches:mood.matches}
+   else if(!proposed.length&&!safeText(a.query))a={...a,matches:mood.matches,unranked:true}
   }
   if(!a.refine&&meal.wants&&(!follow||meal.explicit)&&!a.sort){
    if(meal.explicit&&!topic&&!mood)a.mealPick=true

@@ -178,10 +178,17 @@ try{
  assert(spoof.ask&&!spoof.order&&!spoof.added)
  assert.equal((await cart()).total,0)
  await user()
+ const comfort='Office se abhi lauta hu, thak gaya hoon, 9 baje ka time hai, kuch ghar jaisa suggest kar do'
+ proposed={action:'discover',matches:['schezwan fried rice','millet khichdi','aloo paratha']}
+ const home=await turn(comfort)
+ assert(home.voicePick&&home.items.every(d=>/khichdi|paratha/i.test(d.name)),home.message)
+ await user()
  const quickGym=await turn('gym se aaya hu kuch protein wala suggest karna under 350')
  assert(quickGym.mode==='local'&&quickGym.items?.length)
  assert((await turn('inme se sabse sasta kaun sa hai')).message.includes(String(Math.min(...quickGym.items.map(d=>d.price)))))
  process.env.GEMINI_API_KEY=''
+ const homeOffline=await turn(comfort)
+ assert(homeOffline.voicePick&&homeOffline.items.every(d=>!/fried rice/i.test(d.name)),homeOffline.message)
  const offline=await turn('gym se aaya hu kuch protein wala under 350 suggest karo')
  assert(offline.items?.length&&offline.items.every(d=>d.price<=350&&/paneer|sprouts|chole|dal |quinoa/i.test(d.name)))
  assert.match((await turn('How do I make a dosa?')).message,/food guide/)
