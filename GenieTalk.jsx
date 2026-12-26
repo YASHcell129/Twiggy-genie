@@ -1,6 +1,7 @@
 import Meter from "./Meter.jsx"
-import {reviewIntent,hinglish,language,normalize,intent} from './speech.mjs'
-import React,{useState,useEffect,useRef} from 'react'
+import {voiceLoop} from './voice-loop.mjs'
+import {hinglish,language,normalize} from './speech.mjs'
+import React,{useState,useLayoutEffect,useRef} from 'react'
 import {AudioLines,MicOff,Mic,PhoneOff} from 'lucide-react'
 import {VoiceSettings,stopVoice,playVoice,speakResult} from './Atmosphere.jsx'
 
@@ -10,158 +11,98 @@ export function TalkButton({start,disabled}){
 }
 const stop=/^(?:hey )?(?:genie )?(?:stop|stop listening|stop talking|end conversation|end call|bye|goodbye|bas karo|band karo|बस करो|बंद करो)(?: genie)?$/i
 const clean=t=>t.trim().toLowerCase().replace(/[.!?।]+$/,'').replace(/^(?:hey )?genie[, ]+/,'').trim()
-function command(q){
- const pick=q.match(/^(?:(?:add|choose|select|take|i want|go with) )?(?:the )?(?:option )?(first|second|third|one|two|three|1|2|3|pehla|pehli|dusra|doosra|teesra|पहला|दूसरा|तीसरा)(?: one| option| wala| वाली| वाला)?(?: please| to my cart| add kar do| add karo| ऐड कर दो)?$/)
- if(pick)return /second|two|2|dusra|doosra|दूसरा/.test(pick[1])?'second':/third|three|3|teesra|तीसरा/.test(pick[1])?'third':'first'
- if(/^(?:check out|checkout|checkout karo|review(?: my)? order|preview(?: my order)?|place (?:my |the )?order|order kar do|ऑर्डर कर दो|चेकआउट)$/.test(q))return 'preview'
- if(/^(?:show (?:my )?cart|my cart|cart|cart dikhao|कार्ट दिखाओ|what is in my cart)$/.test(q))return 'cart'
- if(/^(?:make (?:it|that) (?:two|2)|do kar do|दो कर दो)$/.test(q))return 'make it two'
- if(/^(?:track (?:my )?order|where is my order|order status|order kaha hai|मेरा ऑर्डर कहां है)$/.test(q))return 'track'
- return q
-}
 export default function GenieTalk({basket,lang,turn,close,review,total}){
  const [phase,P]=useState('Starting'),[heard,H]=useState(''),[reply,R]=useState(''),[choices,C]=useState([]),[problem,E]=useState('')
  const [featured,feature]=useState(false)
+ const inputLang=useRef('')
  const controls=useRef({})
- useEffect(()=>{
- let awaitingOptions=false,stopped=false,paused=false,mic=null,timer,watch,epoch=0,empty=0,pending=false,locale=lang,options=[],pick=null,page=0,last='',handoff=false
+ useLayoutEffect(()=>{
+ let stopped=false,locale=lang,options=[],pick=null,page=0,last=''
  const hi=()=>locale==='hi-IN'
- const valid=n=>!stopped&&!paused&&epoch===n
- function silence(){
- epoch++;clearTimeout(timer);clearTimeout(watch)
- const v=mic;mic=null
- try{v?.abort()}catch{}
- stopVoice()
- }
- function pause(message=''){
- if(stopped)return
- paused=true;silence();P('Paused');E(message)
- }
- function quit(){stopped=true;silence();close()}
- function speak(line,display=hinglish(line)){
- if(paused||stopped)return
- last=line;R(display);P('Speaking')
- const n=++epoch
- const next=()=>{
- if(!valid(n))return
- clearTimeout(watch)
- if(handoff){stopped=true;silence();review();return}
- timer=setTimeout(listen,380)
- }
- watch=setTimeout(()=>{if(valid(n)&&handoff)return next();if(valid(n))pause('Audio timed out. Resume to continue.')},handoff?23000:40000)
- try{playVoice(line,locale,next,()=>{if(valid(n)&&handoff)return next();if(valid(n))pause('Voice playback failed. Check browser audio and resume.')})}
- catch{if(handoff)return next();pause('Voice playback unavailable. Please use text chat.')}
+ const loop=voiceLoop({
+  Recognition,locale:()=>locale,recognitionLang:()=>inputLang.current||locale,play:playVoice,stop:stopVoice,phase:P,problem:E,
+  partial:t=>H(hinglish(t)),submit:process,review:()=>{stopped=true;review()}
+ })
+ function pause(message=''){loop.pause(message)}
+ function quit(){stopped=true;loop.destroy();close()}
+ function speak(line,display=hinglish(line),preview=false){
+  if(stopped)return
+  last=line;R(display);loop.speak(line,preview)
  }
  function present(){
  const list=options.slice(page,page+7)
  C(list);feature(!!pick)
- if(pick){speak(hi()?pick.spokenHi:pick.spokenEn,hinglish(pick.message));return}
- const msg=list.slice(0,2).map((d,i)=>(i+1)+'. '+d.name+', '+d.price+(hi()?' रुपये':' rupees')).join('. ')
+ if(pick){
+ const d=list[0]
+ const line=hi()?d.name+'। '+d.price+' रुपये, '+d.eta+' मिनट। कार्ट में जोड़ूँ?':
+ 'I’d pick '+d.name+'. '+d.price+' rupees, '+d.eta+' minutes. Want it?'
+ speak(/why|kyu|kyon|क्यों/i.test(pick.request)?speakResult(pick):line,hinglish(pick.message));return
+ }
+ const msg=list.slice(0,2).map((d,i)=>(i+1)+'. '+d.name.replace(/\s*\((?:regular|special)\)/ig,'')+', '+d.price+(hi()?' रुपये':' rupees')).join('. ')
  if(list.length===1){speak(msg+(hi()?'। इसे कार्ट में डालूँ?':'. Add this to your cart?'));return}
- speak(msg+(hi()?'। स्क्रीन पर नंबर चुनिए या मुझसे सुझाव माँगिए।':'. Say an option number or ask me to pick.'))
+ speak(msg+(hi()?'। कौन सा नंबर?':'. Which number?'))
  }
  async function process(raw){
  const q=clean(raw)
+ if(!q)return
  locale=language(q,locale)
  H(hinglish(raw))
  if(stop.test(q)){quit();return}
- if(/^(pause|pause listening|mute|ruko|रुको)$/.test(q)){pause();return}
+ if(/^(pause|pause listening|mute)$/.test(q)){pause();return}
  if(/^(repeat|repeat that|phir se|फिर से)$/.test(q)){if(options.length)present();else speak(last);return}
  if(/^(more|more options|next|aur dikhao|aur options|और विकल्प|और दिखाओ)$/.test(q)&&options.length){
  if(options.length>7){page=page+7<options.length?page+7:0;present();return}
  // For ordinary searches the server keeps additional eligible variants.
  }
- const action=reviewIntent(raw)
- let cmd=action==='preview'?'preview':action?raw:command(hinglish(q))
- const instruction=intent(normalize(q))
- if(!action&&!instruction.multiple&&instruction.selection&&options.length&&instruction.selection<=7&&!instruction.negative&&!instruction.request){
- const chosen=options[page+instruction.selection-1]
- if(!chosen){speak(hi()?'स्क्रीन पर दिखा नंबर बोलें।':'Choose a number from the screen.');return}
- cmd='option '+(page+instruction.selection)+(instruction.amount!==undefined?' quantity '+instruction.amount:'')
- }
- if(!options.length&&/^\d$/.test(normalize(q)))cmd=normalize(q)
- if(options.length&&/^(add it|add this|yes|haan|ha|हाँ|हां|isko add karo|haan add karo|हाँ ऐड करो)$/.test(q)){
- if(pick||options.slice(page,page+7).length===1)cmd=options[page].id
- else {speak(hi()?'किस नंबर की डिश जोड़ूँ?':'Which number should I add?');return}
- }
- const index=['first','second','third'].indexOf(cmd)
- if(index>=0){
- const d=options[page+index]
- if(!d){speak(hi()?'पहले एक डिश खोजें या स्क्रीन पर दिखा नंबर बोलें।':'Please search for a dish or choose a number shown on screen.');return}
- cmd=d.id
+ // Preserve qualifiers and questions. Only remap unambiguous page-local numbers.
+ const number=normalize(q).match(/^(?:option |#)?([1-7])(?: wala| wali)?$/)
+ let cmd=q
+ if(page&&number){
+  const index=page+Number(number[1])
+  if(!options[index-1])return speak(hi()?'स्क्रीन पर नंबर चुनिए।':'Choose a number on screen.')
+  cmd='option '+index
  }
  if(pick&&/^(no|nahi|नहीं)$/.test(q))cmd=hi()?'ye nahi':'not this'
- if(!awaitingOptions&&cmd!=='ye nahi'&&cmd!=='not this'&&!/^d\d{4}$/i.test(cmd)&&/^(yes|yeah|haan|ha|हाँ|हां|confirm|no|nahi|नहीं)$/.test(q)){
- speak(hi()?'डिश का नंबर बोलें, या कार्ट देखने के लिए चेकआउट बोलें।':'Say an option number, another dish, or checkout to review your cart.');return
- }
- P('Thinking');pending=true
  try{
  const result=await turn(cmd,hinglish(raw),locale)
  if(stopped)return
- awaitingOptions=!!result.offer
  if(result.language)locale=result.language
- handoff=!!result.preview
- if(result.items?.length){options=result.items;pick=result.recommended?result:null;page=0;if(!paused)present();return}
- if(result.refused||result.added||result.preview||result.failed||result.ask){options=[];pick=null;feature(false);C([])}
+
+ if(result.items?.length){options=result.items;pick=result.recommended?{...result,request:raw}:null;page=0;present();return}
+ if(result.refused||result.added||result.preview||result.failed||result.ask&&!result.keepChoices){options=[];pick=null;feature(false);C([])}
  let line=speakResult(result)
  if(result.preview)line=hi()?'कुल '+result.preview.total+' रुपये। स्क्रीन पर अपना ऑर्डर चेक करें।':'Your total is '+result.preview.total+' rupees. Please review your order on screen.'
  else if(result.added)line=hi()?'कार्ट में जोड़ दिया। कुल '+result.cart.total+' रुपये। और क्या चाहिए? या चेकआउट बोलें।':'Added. Your cart is '+result.cart.total+' rupees. What else would you like? Or say checkout.'
  else if(cmd==='cart')line=result.message+(hi()?'। और कुछ चाहिए?':'. Anything else?')
- if(hi()&&result.spokenHi)line=result.spokenHi
- if(!hi()&&result.spokenEn)line=result.spokenEn
+ if(!result.preview&&hi()&&result.spokenHi)line=result.spokenHi
+ if(!result.preview&&!hi()&&result.spokenEn)line=result.spokenEn
+ if(result.added&&result.cart?.items.length&&/You now have|अब आपके कार्ट में/.test(result.spokenEn||result.spokenHi||'')){
+ const changed=result.message.split('.')[0].replace('×',hi()?' प्लेट ':' ')
+ line=changed+'. '+(hi()?'कुल '+result.cart.total+' रुपये। और कुछ?':'Total '+result.cart.total+' rupees. Anything else?')
+ }
  const display=hinglish(result.message)
- pick=null;feature(false)
- if(!paused)speak(line,display)
- else R(display)
+ if(!result.keepChoices)pick=null
+ feature(false)
+ speak(line,display,!!result.preview)
  }catch(e){if(!stopped)pause(e.message)}
- finally{pending=false}
  }
- function listen(){
- if(stopped||paused||pending)return
- if(handoff){review();return}
- const n=++epoch
- try{
- const v=new Recognition()
- mic=v;v.continuous=false;v.interimResults=true;v.lang=locale;v.maxAlternatives=1
- P('Opening mic')
- v.onstart=()=>{if(valid(n))P('Listening')}
- v.onresult=e=>{
- if(!valid(n))return
- const result=e.results[e.resultIndex||0],t=result[0].transcript.trim()
- if(result.isFinal===false){H(hinglish(t));return}
- if(!t)return
- empty=0;silence();process(t)
- }
- v.onerror=e=>{
- if(!valid(n)||e.error==='no-speech')return
- pause((e.error==='not-allowed'?'Allow microphone access for this site.':'Microphone: '+e.error)+' Then resume.')
- }
- v.onend=()=>{
- if(!valid(n))return
- mic=null
- if(++empty>=4){pause('Paused after silence.');return}
- timer=setTimeout(listen,550)
- }
- v.start()
- }catch{pause('Could not open microphone. Check permissions and resume.')}
- }
- controls.current={pause,quit,select(i){if(paused||pending||handoff||stopped)return;silence();process(String(i))},interrupt(){silence();listen()},repeat(){silence();speak(last)},resume(){
- if(pending){E('Please wait for the current request.');return}
- paused=false;E('');empty=0;listen()
+ controls.current={pause,quit,restart:loop.restart,select(i){loop.run(String(i))},interrupt:loop.interrupt,repeat(){speak(last)},resume(){
+ loop.resume()
  }}
  const hidden=()=>{if(document.hidden)pause('Paused because the tab was hidden.')}
  document.addEventListener('visibilitychange',hidden)
- if(!Recognition||!window.speechSynthesis||!window.isSecureContext){
+ if(!Recognition||!window.isSecureContext){
  P('Unavailable');E('Open this page in a browser with speech support on HTTPS or localhost. Text chat is still available.')
- }else if(total>0)speak(hi()?'कार्ट में '+total+' रुपये का सामान है। कुछ और जोड़ें या बिल दिखाऊँ?':'Your cart total is '+total+' rupees. Would you like to add anything or check out?')
- else speak(hi()?'नमस्ते! आज क्या खाना पसंद करेंगे?':'Hi! What would you like to eat?')
- return ()=>{stopped=true;silence();document.removeEventListener('visibilitychange',hidden)}
+ }else if(total>0)speak(hi()?'कार्ट में '+total+' रुपये हैं। कुछ और लें?':'Your cart is '+total+' rupees. Anything else?')
+ else speak(hi()?'नमस्ते! क्या खाएँगे?':'Hi! What are you craving?')
+ return ()=>{stopped=true;loop.destroy();document.removeEventListener('visibilitychange',hidden)}
  },[])
  const paused=phase==='Paused'
  return <div className="hands" data-phase={phase}>
  <h2>Talk to Genie</h2>
  <Meter phase={phase}/>
  <strong role="status">{phase}</strong>
+ {phase==='Speaking'&&<small>Speak to interrupt · Beech mein bhi bol sakte ho</small>}
  {heard&&<p className="heard">You · {heard}</p>}
  {problem?<p role="alert">{problem}</p>:choices.length>0?<div className="spokenMenu">
  {featured&&<strong>✦ Genie’s pick · {reply}</strong>}
@@ -171,10 +112,15 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  <small>Say a number or tap to add · Try “tum suggest karo”</small></div>:<p>{reply}</p>}
  <div className="voiceCart"><b>Cart · ₹{total}</b>{basket?.items.map(d=><p key={d.id}>{d.quantity} × {d.name}</p>)}</div>
  <div className="handsActions">
- {phase==="Speaking"&&<button onClick={()=>controls.current.interrupt()}>Interrupt</button>}
+ {phase.startsWith("Speaking")&&<button onClick={()=>controls.current.interrupt()}>Interrupt</button>}
  {phase==="Listening"&&<button onClick={()=>controls.current.repeat()}>Repeat</button>}
  {phase!=='Unavailable'&&<button onClick={()=>paused?controls.current.resume():controls.current.pause()}>{paused?<Mic/>:<MicOff/>}{paused?'Resume':'Pause'}</button>}
  <button onClick={()=>controls.current.quit()}><PhoneOff/>End</button></div>
+ <details className="micLanguage"><summary>Mic language</summary>
+ <select aria-label="Mic language" defaultValue="" onChange={e=>{inputLang.current=e.target.value;controls.current.restart()}}>
+ <option value="">Auto · follow conversation</option>
+ <option value="hi-IN">Hindi · हिन्दी</option><option value="en-IN">English · India</option>
+ </select></details>
  <VoiceSettings/>
  <small>Try “paneer 2 add karo”, “ek aur” or “make it three”. Say “stop” to exit. Your browser may process speech online. Confirm payment on screen.</small>
  </div>
@@ -203,7 +149,7 @@ const styles=`
 .hands[data-phase=Thinking] .aurora div{animation:tgTurn 3s infinite linear}
 .hands[data-phase=Paused] .aurora,.hands[data-phase=Unavailable] .aurora{filter:grayscale(1)}
 .hands[data-phase=Paused] span,.hands[data-phase=Unavailable] span{animation:none}
-.handsActions{display:flex;gap:14px}
+.micLanguage{font-size:13px;color:#953c21}.micLanguage select{margin:6px auto;padding:7px;border-radius:10px;background:white}.handsActions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .handsActions button{background:#fff0e2;padding:12px 20px}
 .handsActions button:last-child{background:#ad301d;color:white}
 .hands small{font-size:12px;line-height:1.5;letter-spacing:0}

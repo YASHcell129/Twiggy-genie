@@ -72,6 +72,8 @@ export function VoiceSettings(){
  })}
  <small>Changes apply to the next reply in this tab.</small></details></>
 }
+// Bounded, in-memory playback cache. Never persist reply text or user audio.
+const clips=new Map()
 let speaker='priya',active=null,status='Ready'
 const listeners=new Set()
 function report(label){
@@ -122,11 +124,20 @@ export function playVoice(msg,lang,ended,failed){
  const name=speaker
  report('Preparing AI voice…')
  async function run(){
+  const key=JSON.stringify([name,lang,text])
+  let blob=clips.get(key)
+  if(!blob){
   const r=await fetch('/voice/speak',{method:'POST',headers:{'Content-Type':'application/json'},
    signal:controller.signal,body:JSON.stringify({text,language:lang,speaker:name})})
   if(!r.ok)return fallback(({503:'key missing',424:'check API key',429:'rate limit'})[r.status]||'AI unavailable')
-  const blob=await r.blob()
-  if(active!==job)return
+  blob=await r.blob()
+  if(active!==job||controller.signal.aborted)return
+  if(blob.size<750000){
+   if(clips.size>=12)clips.delete(clips.keys().next().value)
+   clips.set(key,blob)
+  }
+  }
+  if(active!==job||controller.signal.aborted)return
   url=URL.createObjectURL(blob)
   audio=new Audio(url)
   audio.onended=()=>finish(ended)
@@ -136,7 +147,8 @@ export function playVoice(msg,lang,ended,failed){
   clearTimeout(timer)
   report('Sarvam AI · '+name[0].toUpperCase()+name.slice(1))
  }
- timer=setTimeout(()=>{controller.abort();fallback('timeout')},8500)
+ const local=window.speechSynthesis?.getVoices?.()?.some(v=>v.localService&&v.lang.replace('_','-').toLowerCase()===lang.toLowerCase())
+ timer=setTimeout(()=>{controller.abort();fallback('timeout')},local?1600:4500)
  run().catch(()=>fallback('AI unavailable'))
 }
 export const atmosphereCSS=`

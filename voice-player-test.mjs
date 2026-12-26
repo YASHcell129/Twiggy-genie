@@ -31,4 +31,11 @@ playVoice('abort','en-IN',done)
 stopVoice()
 await tick()
 assert.equal(replies,2)
+let requests=0
+globalThis.fetch=async()=>{requests++;throw Error('Unexpected duplicate')}
+playVoice('Chilli Paneer','hi-IN',done)
+await tick()
+assert.equal(requests,0)
+player.onended()
+assert.equal(replies,3)
 console.log('PASS simulated playback, fallback, turn completion and cancellation')

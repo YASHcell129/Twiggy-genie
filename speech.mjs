@@ -27,9 +27,9 @@ const ord=new Map(ordinals.map((w,i)=>[w,i]))
 for(const [i,variants] of ['','pehla pahla pehli pahli pehle pehela peheli','dusra doosra dusri doosri dusre doosre','teesra tisra teesri tisri teesre','chautha chauthi','paanchva panchwa panchva panchava panchavan paanchwa paanchvan','chhatha chhathi chatha chhata chhathha','saatva satva satava satavan saatvan satvan saatwa satwa saatvaan','aathva','nauva','dasva'].entries())for(const v of variants.split(' '))if(v)ord.set(v,i)
 export function language(raw,prev='en-IN'){
  const s=hinglish(raw).toLowerCase()
- if(/\b(tum|aap|kuch|kyon|kyu|karo|kar|kardo|bas|itna|itana|dikhao|dikha|batao|chahiye|mujhe|mera|meri|mere|andar|waala|wala|wali|badha|badhao|ghata|kam|kardo|isko|iski|aur|ka|ke|ki|hai|haan|nahi|bhai|bina|teekha|rupaye|jodo|daal|hatao|phir|ruko|sasta|bhi)\b/.test(s))return 'hi-IN'
+ if(/\b(tum|aap|kuch|kyon|kyun|kaun|kitna|kitni|kya|sasta|wala|chahiye|nhi|nahi|mujhko|chalo|khaana|kyu|karo|kar|kardo|bas|itna|itana|dikhao|dikha|batao|mujhe|mera|meri|mere|andar|waala|wali|badha|badhao|ghata|kam|isko|iski|aur|ka|ke|ki|hai|haan|bhai|bina|teekha|rupaye|jodo|daal|hatao|phir|ruko|bhi)\b/.test(s))return 'hi-IN'
  if(/\b(make it|show my|increase by|add one|add two|decrease by|one more|double it|triple it|first one|second one|third one|please|check out)\b/.test(s))return 'en-IN'
- if(/\b(except|anything|instead|other|not|without|skip|why|recommend|suggest|pick|cheaper|faster|choose|show|give|add|i|please|my|can|make|increase|decrease|remove|first|second|third|choose|the|one|two|three|four|under|within|repeat|checkout|yes|more|track|cart|price|options|less|another|what|how|now)\b/.test(s)&&!/[\u0900-\u097f]/.test(raw))return 'en-IN'
+ if(/\b(compare|price|choose|go with|how|which|where|would|could|cost|instead|anything|except|other|not|without|skip|why|recommend|suggest|pick|cheaper|faster|show|give|add|i|please|my|can|make|increase|decrease|remove|first|second|third|the|one|two|three|four|under|within|repeat|checkout|yes|more|track|cart|options|less|another|what|now)\b/.test(s)&&!/[\u0900-\u097f]/.test(raw))return 'en-IN'
  if(/[\u0900-\u097f]/.test(raw)||s.split(/\W+/).some(w=>roman.includes(w)||ord.has(w)&&!ordinals.includes(w)))return 'hi-IN'
  if(s.split(/\W+/).some(w=>english.includes(w)||ordinals.includes(w)||tens.includes(w)))return 'en-IN'
  return prev

@@ -225,7 +225,12 @@ function App(){
  H(h=>[...h,{...result,text:raw}])
  if(result.language)A(result.language)
  if(result.items)sort('Recommended')
- await refresh()
+ // The tool response already contains the authoritative basket. Do not hold
+ // speech behind /me and /active-orders, or let a late refresh replace a newer turn.
+ if(result.cart||result.preview){
+  const {items,total,eta}=result.cart||result.preview
+  U(u=>u&&({...u,basket:{items,total,eta},cartLimit:result.added?result.cartLimit:u.cartLimit,cart:Object.fromEntries(items.map(i=>[i.id,i.quantity])),preview:result.preview||null}))
+ }else U(u=>u?.preview?{...u,preview:null}:u)
  return result
  }
  function voice(){

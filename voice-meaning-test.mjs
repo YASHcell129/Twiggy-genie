@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import {phrasing} from './voice-meaning.mjs'
+import {normalize} from './speech.mjs'
+Object.assign(process.env,{PORT:'3372',DB_PATH:':memory:',OTP_MODE:'terminal',GEMINI_API_KEY:''})
+// Exercise the production dialogue code against the in-memory test MCP server.
+if(process.argv.includes('--neon-dialogue')){
+ const {registerHooks}=await import('node:module')
+ registerHooks({resolve(specifier,context,next){
+  if(specifier==='./chat.mjs'&&context.parentURL===new URL('./server.mjs',import.meta.url).href)
+   return next('./neon/chat.mjs',context)
+  if(specifier==='./commerce.mjs'&&context.parentURL?.includes('/neon/'))
+   return next('../commerce.mjs',context)
+  return next(specifier,context)
+ }})
+}
+await import('./server.mjs')
+const url='http://127.0.0.1:3372'
+let token
+async function post(path,data){
+ const r=await fetch(url+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)})
+ assert(r.ok,r.statusText)
+ return await r.json()
+}
+const user=async()=>token=(await post('/api/eval/token',{city:'Delhi',diet:'veg',budget:3000,allergens:['peanut']})).token
+const turn=async text=>{
+ const r=await post('/chat',{text,handsFree:true})
+ console.log(text,'→',r.message)
+ assert(!r.failed&&!r.order)
+ return r
+}
+const cart=()=>post('/api/tools/view_cart',{})
+try{
+ await user()
+ const list=(await turn('Could you please show me paneer under five hundred?')).items
+ assert.equal(list.length,7)
+ const second=list[1]
+ for(const text of ['दूसरे वाले की कीमत क्या है','how long will the second one take','how spicy is option two','compare the first and second','is the second vegetarian','first or second','pehla wala mat add karna']){
+  const r=await turn(text)
+  assert(!r.added&&!r.preview)
+ }
+ assert.equal((await cart()).total,0)
+ const info=await turn('how much does the second one cost')
+ assert(info.message.includes(second.name)&&info.message.includes(String(second.price)))
+ assert.equal((await turn('add that one')).cart.items[0].id,second.id)
+ await user()
+ const meal=await turn('add two kadai paneer no wait make it three')
+ assert.equal(meal.cart.items[0].quantity,3)
+ assert.equal((await turn('teen nahi do kar do')).cart.items[0].quantity,2)
+ assert.equal((await turn('same again')).cart.items[0].quantity,3)
+ assert((await turn('मेरे कार्ट में क्या है')).message.includes(meal.cart.items[0].name))
+ assert((await turn('how much can I still spend')).message.includes(String(3000-meal.cart.total)))
+ assert(!(await turn('please do not checkout')).preview)
+ assert((await turn('I am ready to pay')).preview.confirmation_id)
+ await user()
+ const all=(await turn('paneer')).items
+ const cheapest=await turn('which of these is the cheapest')
+ assert(cheapest.message.includes(String(Math.min(...all.map(d=>d.price)))))
+ assert.equal((await cart()).total,0)
+ assert.equal((await turn('pehla wala nahi dusra wala add karo')).cart.items[0].id,all[1].id)
+ await user()
+ await turn('show paneer under five hundred')
+ const narrowed=await turn('only those under 300 rupees')
+ assert(narrowed.items?.every(d=>d.price<=300&&/paneer/i.test(d.name)),narrowed.message)
+ const answer=await turn('is the first one vegetarian')
+ assert.match(answer.message,/vegetarian/i)
+ const added=await turn('add it')
+ assert.equal(added.cartLimit,300)
+ assert(added.cart.total<=300)
+ await user()
+ const suggestion=await turn('I cannot decide, you pick for me')
+ assert(suggestion.items?.length)
+ assert((await turn('where is my food')).message.includes('No orders'))
+ assert.equal(normalize(phrasing('मुझे ढाई सौ के अंदर पनीर दिखाओ')),'mujhe 250 ke andar paneer dikhao')
+ await user()
+ const real=globalThis.fetch
+ let requests=0
+ process.env.GEMINI_API_KEY='test-only';process.env.GEMINI_MODEL='test-planner'
+ globalThis.fetch=async (input,init)=>{
+  if(!String(input).startsWith('https://generativelanguage.googleapis.com/'))return real(input,init)
+  requests++
+  const declaration=JSON.parse(init.body).tools[0].functionDeclarations[0]
+  assert(declaration.parameters.properties.action.enum.includes('read_cart'))
+  return Response.json({candidates:[{content:{parts:[{functionCall:{args:{action:'read_cart'}}}]}}]})
+ }
+ await turn('show paneer under 500')
+ assert.equal(requests,0)
+ const model=await turn('give me a rundown of what we have so far')
+ assert.equal(requests,1)
+ assert.deepEqual(model.trace,['view_cart'])
+ assert.equal(model.cart.total,0)
+ console.log('PASS read-only details, comparison, correction, cart, tracking, preview and follow-up')
+ process.exit(0)
+}catch(e){console.error(e);process.exit(1)}
