@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react'
-import {Heart,GitCompareArrows,Plus,Minus,Clock,Star,ChartNoAxesColumn,House,ChefHat,PanelLeft,Sparkles,ArrowUpRight,Search,Wallet,Users} from 'lucide-react'
+import {Store,Heart,GitCompareArrows,Plus,Minus,Clock,Star,ChartNoAxesColumn,House,ChefHat,PanelLeft,Sparkles,ArrowUpRight,Search,Wallet,Users} from 'lucide-react'
 import {normalize} from './speech.mjs'
 
 export function Photo({d}){
@@ -9,7 +9,7 @@ export function Photo({d}){
 }
 export function Rail({open,collapse,small,view,show,children,count}){
  return <nav className="rail"><button title="Toggle navigation" aria-label="Toggle navigation" onClick={()=>collapse(!small)}><PanelLeft/><span>Menu</span></button>
- {[['home',House,'Home'],['explore',Search,'Explore'],['stars',Heart,'Favourites'],['compare',GitCompareArrows,'Compare '+(count||'')],['builder',ChefHat,'Meal builder'],['spending',ChartNoAxesColumn,'Spending']].map(([key,I,title])=><button key={key} title={title} aria-label={title} className={view===key?'selected':''} onClick={()=>['home','explore','stars'].includes(key)?show(key):open(key)}><I/><span>{title}</span></button>)}
+ {[['home',House,'Home'],['explore',Search,'Explore'],['restaurants',Store,'Restaurants'],['stars',Heart,'Favourites'],['compare',GitCompareArrows,'Compare '+(count||'')],['builder',ChefHat,'Meal builder'],['spending',ChartNoAxesColumn,'Spending']].map(([key,I,title])=><button key={key} title={title} aria-label={title} className={view===key?'selected':''} onClick={()=>['home','explore','restaurants','stars'].includes(key)?show(key):open(key)}><I/><span>{title}</span></button>)}
  <hr/>{children}</nav>
 }
 export function Card({d,k,chat=false}){

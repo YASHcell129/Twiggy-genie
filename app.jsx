@@ -1,3 +1,4 @@
+import Restaurants from './Restaurants.jsx'
 import {CouponPanel,Receipt} from './CouponPanel.jsx'
 import {TrackButton,TrackingSheet,mobileTrackingCSS} from './MobileTracking.jsx'
 import {Builder,Compare,Savings,Spending,Rail,Card,Shelf,parseMeal} from './Kitchen.jsx'
@@ -289,7 +290,7 @@ function App(){
  <section>
  <div className={'hero '+(history.length||view!=='home'?'compact':'')}><div>
  <small><Sparkles/> YOUR AI KITCHEN</small>
- <h1>{history.length?'Your picks':view==='home'?<>What’s cooking,<br/><em>{p.name?.split(' ')[0]||'foodie'}?</em></>:view==='stars'?'Saved dishes':'Find a favourite'}</h1>
+ <h1>{history.length?'Your picks':view==='home'?<>What’s cooking,<br/><em>{p.name?.split(' ')[0]||'foodie'}?</em></>:view==='restaurants'?'Restaurants':view==='stars'?'Saved dishes':'Find a favourite'}</h1>
  <TalkButton disabled={busy||listening} start={()=>{stopVoice();open('talk')}}/>
  </div><Feast query={history.findLast(h=>h.items)?.items?.[0]?.name||''}/></div>
  <div className="tools"><button onClick={()=>open('profile')}><Salad/>{diets[p.diet]}</button><button onClick={()=>open('profile')}><Wallet/>₹{p.budget} budget</button><button onClick={()=>open('profile')}><SlidersHorizontal/>{p.allergens.length} exclusions</button>
@@ -313,7 +314,7 @@ function App(){
  <input value={text} onChange={e=>T(e.target.value)} placeholder={listening?'Listening…':'Ask Genie for a dish or a budget…'} required/>
  {Speech&&<button aria-label="Dictate" disabled={busy||listening} type="button" onClick={voice}><Mic/></button>}
  <button className="primary" aria-label="Send" disabled={busy}><ArrowUp/></button></form>
- {!history.length&&<Shelf key={view} {...{k,view,show}}/>}
+ {!history.length&&(view==='restaurants'?<Restaurants key={p.city} k={k}/>:<Shelf key={view} {...{k,view,show}}/>)}
  </section>
  <aside ref={cart}>
  {live.length>0&&<div className="activeList"><b>Live orders · {live.length}</b>

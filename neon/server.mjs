@@ -1,3 +1,4 @@
+import {installDirectory} from '../directory.mjs'
 import {offers} from '../offers.mjs'
 import { query } from './db.mjs'
 await query('SELECT id FROM twiggy.migrations WHERE id=$1', ['v1']).then(
@@ -165,6 +166,7 @@ app.post('/reorder', async (req, res) =>
     }),
   ),
 )
+installDirectory(app)
 app.post('/api/tools/:name', async (req, res) => {
   const key = req.params.name
   if (!Object.hasOwn(schemas, key)) return res.sendStatus(404)

@@ -1,3 +1,4 @@
+import {installDirectory} from './directory.mjs'
 import {offers} from './offers.mjs'
 import {installKitchen} from "./kitchen.mjs"
 import {installTts} from './tts.mjs'
@@ -66,6 +67,7 @@ app.get('/active-orders',(req,res)=>{
 })
 app.get('/me',(req,res)=>res.json({serverTime:Date.now(),...state(req.uid),basket:run(req.uid,'view_cart',{})}))
 app.post('/reorder',(req,res)=>res.json(run(req.uid,'restore_order',{order_id:str.parse(req.body.order_id)})))
+installDirectory(app)
 app.post('/api/tools/:name',(req,res)=>{
  const key=req.params.name
  if(!Object.hasOwn(schemas,key))return res.sendStatus(404)
