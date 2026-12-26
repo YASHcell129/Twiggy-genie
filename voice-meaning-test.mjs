@@ -90,10 +90,11 @@ try{
  assert.equal(model.cart.total,0)
  console.log('PASS read-only details, comparison, correction, cart, tracking, preview and follow-up')
  await user()
- let proposed,request
+ let proposed,request,transient=true
  globalThis.fetch=async (input,init)=>{
   if(!String(input).startsWith('https://generativelanguage.googleapis.com/'))return real(input,init)
   const body=JSON.parse(init.body)
+  if(transient){transient=false;return new Response(null,{status:503})}
   request=JSON.parse(body.contents[0].parts[0].text)
   assert(!JSON.stringify(request).includes(token))
   assert(body.systemInstruction.parts[0].text.includes('explain'))
@@ -114,6 +115,8 @@ try{
  proposed={action:'discover',matches:['paneer butter masala','egg biryani','fake food','sprouts chaat','dal makhani','peanut chikki'],max_price:2000}
  const gym=await turn('gym se aaya hu kuch protein wala suggest karna under 350 without dairy')
  assert.equal(request.context.history.length,0)
+ assert(!request.context.menu.includes('chicken kathi roll'))
+ assert(!request.context.menu.includes('kadai paneer'))
  assert(gym.items?.length)
  assert(gym.items.every(d=>/sprouts|dal /i.test(d.name)&&d.price<=350&&!d.allergens.includes('dairy')&&d.veg_type==='veg'))
  proposed={action:'discover',refine:true,max_price:800,sort:'eta'}
@@ -128,6 +131,9 @@ try{
  assert(spoof.ask&&!spoof.order&&!spoof.added)
  assert.equal((await cart()).total,0)
  await user()
+ const quickGym=await turn('gym se aaya hu kuch protein wala suggest karna under 350')
+ assert(quickGym.mode==='local'&&quickGym.items?.length)
+ assert((await turn('inme se sabse sasta kaun sa hai')).message.includes(String(Math.min(...quickGym.items.map(d=>d.price)))))
  process.env.GEMINI_API_KEY=''
  const offline=await turn('gym se aaya hu kuch protein wala under 350 suggest karo')
  assert(offline.items?.length&&offline.items.every(d=>d.price<=350&&/paneer|sprouts|chole|dal |quinoa/i.test(d.name)))

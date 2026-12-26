@@ -8,7 +8,7 @@ const preferences=[
  [/\b(?:meetha|mitha|mithai|desserts?|sweet tooth|sweet|sugary)\b/,/jamun|rasmalai|custard|brownie|chikki/],
  [/\b(?:light|halka|halki|salads?|healthy|fresh|not heavy)\b/,/salad|sprouts|khichdi|idli|upma|grilled/],
  [/\b(?:comfort|homely|home style|ghar (?:ka|jaisa)|ghar ki|simple|soul food)\b/,/khichdi|dal |rice|thali|paratha/],
- [/\b(?:crunchy|crispy|kurkura|kurkuri|street food|snack|evening tea|chai ke saath)\b/,/puri|vada|chaat|dabeli|dosa|pav/],
+ [/\b(?:crunchy|crispy|kurkura|kurkuri|street food|snack|movie|movie night|evening tea|chai ke saath)\b/,/puri|vada|chaat|dabeli|dosa|pav/],
  [/\b(?:filling|pet bhar\w*|heavy|bhookh bahut|very hungry)\b/,/thali|biryani|bhature|paratha|bowl/],
  [/\b(?:breakfast|nashta|naashta)\b/,/dosa|idli|upma|paratha|vada/]
 ]
@@ -46,7 +46,7 @@ function constraints(q,a,allergies){
   max_spice:mild?2:spicy?undefined:positive(a.max_spice)}
 }
 
-async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,diverse}){
+async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,diverse,candidates}){
  const matches=list(a.matches).filter(x=>names.includes(x))
  const query=matches.length?'':safeText(a.query).toLowerCase().slice(0,65)
  const refine=a.refine===true&&m.items.length>0
@@ -63,7 +63,12 @@ async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,divers
  const max_price=Math.floor((limit-cart.total)/qty)
  if(max_price<1)return none()
  const pool=refine?new Set((m.pool||m.items).map(d=>d.id)):null
- const rows=(await call('search_restaurants',{...filters,max_price,all_matches:true,query:query||undefined})).items.filter(d=>
+ const eligible=candidates??(await call('search_restaurants',{...filters,max_price,all_matches:true,query:query||undefined})).items
+ const rows=eligible.filter(d=>
+  d.price<=max_price&&(!filters.veg||d.veg_type==='veg')&&(!filters.jain||d.jain_friendly)&&
+  (!filters.max_eta||d.eta<=filters.max_eta)&&(!filters.min_spice||d.spice_level>=filters.min_spice)&&
+  (!filters.max_spice||d.spice_level<=filters.max_spice)&&!d.allergens.some(x=>filters.exclude.includes(x))&&
+  (!query||entryName(d).includes(query)||d.cuisine.toLowerCase().includes(query)||d.restaurant.toLowerCase()===query)&&
   (!pool||pool.has(d.id))&&(!matches.length||matches.includes(entryName(d)))&&
   !avoid.some(t=>entryName(d).includes(t)||d.cuisine.toLowerCase().includes(t)))
  if(!rows.length)return none()
@@ -112,7 +117,26 @@ export async function foodTurn(ctx){
   if(!culinary&&!mood&&/\b(?:bore|alawa|except|nahi|skip|don't want|anything but|kuch aur|cheaper|faster)\b/.test(q)&&topic)return
   if(!culinary&&!mood&&!question&&/\bfrom [a-z ]+ \d+/.test(q))return
  }
- const history={language:m.hi?'Hindi or Hinglish':'English',menu:names,allergen_codes:allergies,
+ // Common cravings need no model or extra round trip. Stay on this path
+ // only if the remaining words are understood, including every constraint.
+ const rest=q.replace(/\b(?:after|the|i|want|just|back|from|my|a|some|something|give|me|need|suggest|recommend|try|high|rich|with|show|options|in|under|below|within|rupees|minutes|veg|vegetarian|jain|gym|protein|protin|workout|muscle|post|halka|halki|light|kuch|khana|chahiye|wala|wali|se|aaya|aya|aayi|ayi|hu|hun|hoon|karna|karo|batao|dikhao|khaana|mujhe|mein|andar|ke|tak|please|healthy|spicy|mild|teekha|sa|bhai|meal|snack|breakfast|nashta|meetha|sweet)\b|\d+|[₹,.\s]/g,'')
+ if(mood&&!culinary&&!rest&&!v.amount){
+  delete m.foodHistory
+  return discover(mood,ctx)
+ }
+ // For open-ended cravings let the planner choose among dishes this
+ // person can actually order. Use the same MCP response for ranking below.
+ let menu=names
+ const shopping=mood||/\b(?:suggest|something|recommend|want|craving|mood|khane|kuch|chahiye|dikhao|snack|dinner|lunch)\b/.test(q)
+ if(!culinary&&shopping&&process.env.GEMINI_API_KEY){
+  const {cap,...filters}=constraints(q,{},allergies)
+  const max_price=Math.min(cap,s.profile.budget,s.cartLimit??Infinity)
+  if(max_price>0){
+   ctx.candidates=(await ctx.call('search_restaurants',{...filters,max_price,all_matches:true})).items
+   menu=[...new Set(ctx.candidates.map(entryName))]
+  }
+ }
+ const history={language:m.hi?'Hindi or Hinglish':'English',menu,allergen_codes:allergies,
   recent:m.items.slice(0,7).map(d=>d.name),focus:m.items.findIndex(d=>d.id===(m.detail||previousPick))+1||undefined,
   history:context,topic:m.topic,budget:m.limit??s.profile.budget,limits:m.limits,avoid:m.skip?.slice(-8)}
  // A culinary follow-up uses the original script and a short, per-user
@@ -136,6 +160,11 @@ export async function foodTurn(ctx){
  }
  if(a.action==='discover'){
   if(cooking&&!/\b(?:show|find|menu|recommend|order|suggest|dikhao)\b/.test(q))return uncertain()
+  if(mood&&!topic&&!a.refine&&!list(a.avoid).length&&!/\b(?:without|nahi|skip|except|no|bina|avoid|not)\b/.test(q)){
+   // Prefer the model's order while retaining relevant eligible alternatives.
+   const ranked=list(a.matches).filter(n=>mood.matches.includes(n))
+   a={...a,matches:[...new Set([...ranked,...mood.matches])]}
+  }
   const result=await discover(a,ctx)
   if(result?.items)delete m.foodHistory
   return result
