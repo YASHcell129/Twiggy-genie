@@ -15,12 +15,15 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  const [phase,P]=useState('Starting'),[heard,H]=useState(''),[reply,R]=useState(''),[choices,C]=useState([]),[problem,E]=useState('')
  const [featured,feature]=useState(false)
  const inputLang=useRef('')
+ const [mode,setMode]=useState(()=>
+  (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.userAgentData?.mobile?'open':'speaker'))
+ const output=useRef(mode)
  const controls=useRef({})
  useLayoutEffect(()=>{
  let stopped=false,locale=lang,options=[],pick=null,page=0,last=''
  const hi=()=>locale==='hi-IN'
  const loop=voiceLoop({
-  Recognition,locale:()=>locale,recognitionLang:()=>inputLang.current||locale,play:playVoice,stop:stopVoice,phase:P,problem:E,
+  Recognition,outputMode:()=>output.current,locale:()=>locale,recognitionLang:()=>inputLang.current||locale,play:playVoice,stop:stopVoice,phase:P,problem:E,
   partial:t=>H(hinglish(t)),submit:process,review:()=>{stopped=true;review()}
  })
  function pause(message=''){loop.pause(message)}
@@ -49,7 +52,7 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  H(hinglish(raw))
  if(stop.test(q)){quit();return}
  if(/^(pause|pause listening|mute)$/.test(q)){pause();return}
- if(/^(repeat|repeat that|phir se|फिर से)$/.test(q)){if(options.length)present();else speak(last);return}
+ if(/^(repeat|repeat that|phir se|फिर से)$/.test(q)){speak(last);return}
  if(/^(more|more options|next|aur dikhao|aur options|और विकल्प|और दिखाओ)$/.test(q)&&options.length){
  if(options.length>7){page=page+7<options.length?page+7:0;present();return}
  // For ordinary searches the server keeps additional eligible variants.
@@ -102,7 +105,7 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  <h2>Talk to Genie</h2>
  <Meter phase={phase}/>
  <strong role="status">{phase}</strong>
- {phase==='Speaking'&&<small>Speak to interrupt · Beech mein bhi bol sakte ho</small>}
+ {phase==='Speaking'&&<small>{mode==='speaker'?'Echo guard on · Say “Ruko” or ask a new question':mode==='turns'?'I’ll listen after my reply':'Speak to interrupt · Beech mein bhi bol sakte ho'}</small>}
  {heard&&<p className="heard">You · {heard}</p>}
  {problem?<p role="alert">{problem}</p>:choices.length>0?<div className="spokenMenu">
  {featured&&<strong>✦ Genie’s pick · {reply}</strong>}
@@ -116,6 +119,15 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  {phase==="Listening"&&<button onClick={()=>controls.current.repeat()}>Repeat</button>}
  {phase!=='Unavailable'&&<button onClick={()=>paused?controls.current.resume():controls.current.pause()}>{paused?<Mic/>:<MicOff/>}{paused?'Resume':'Pause'}</button>}
  <button onClick={()=>controls.current.quit()}><PhoneOff/>End</button></div>
+ <label className="micLanguage">Listening mode{' '}
+ <select aria-label="Listening mode" value={mode} onChange={e=>{
+  const next=e.target.value
+  output.current=next;setMode(next);controls.current.restart()
+ }}>
+ <option value="speaker">Laptop speakers · Echo guard</option>
+ <option value="open">Mobile / headphones · Open mic</option>
+ <option value="turns">Listen after each reply</option>
+ </select></label>
  <details className="micLanguage"><summary>Mic language</summary>
  <select aria-label="Mic language" defaultValue="" onChange={e=>{inputLang.current=e.target.value;controls.current.restart()}}>
  <option value="">Auto · follow conversation</option>

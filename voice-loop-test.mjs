@@ -56,3 +56,44 @@ loop.destroy()
 assert(playbackEcho('मसाला डोसा','Masala Dosa 120 रुपये','hi-IN'))
 assert(!playbackEcho('add paneer','Paneer 200 rupees','en-IN'))
 console.log('PASS single recognizer, echo, interruption, duplicate finals, Hindi, fallback, pause and checkout')
+
+// Desktop speaker bleed. SpeechRecognition can invent words, punctuate a
+// price like a selection, and deliver a late final after audio.onended.
+let mode='speaker'
+const desktop=voiceLoop({Recognition,locale:()=>'en-IN',outputMode:()=>mode,
+ play:(line,language,onend)=>{playing=onend},stop:()=>cuts++,phase:s=>phase=s,
+ partial:()=>{},problem:()=>{},submit:async t=>{orders.push(t)},review:()=>reviews++})
+const previous=orders.length
+for(const [line,noise] of [
+ ['Hi! What are you craving?',['high water','how are you grieving','what a craving','hi']],
+ ['One. Chilli Paneer, 250 rupees. Two. Masala Dosa, 120 rupees. Which number?',['1','chilly pioneer','too','watch number','which number','which no','masala dollar 120 rs']],
+ ['कार्ट में जोड़ूँ?',['card main','jodun','कार्ट में जोड़ूँ']],
+ ['Your total is 220 rupees. Anything else, or checkout?',['a total is','anything else','checkout','220']]
+]){
+ desktop.speak(line)
+ const captured=input
+ for(const t of noise){input.say(t,false);input.say(t)}
+ assert.equal(phase,'Speaking',line)
+ playing();captured.say('option one')
+ await new Promise(resolve=>setTimeout(resolve,215))
+ assert.equal(phase,'Listening')
+ assert.equal(orders.length,previous)
+ assert.notEqual(captured,input)
+}
+desktop.speak('Which option would you prefer?')
+input.say('show me something cheaper',false)
+assert.equal(phase,'Listening')
+input.say('show me something cheaper')
+await tick()
+assert.equal(orders.at(-1),'show me something cheaper')
+desktop.speak('Option two. Kadai paneer.')
+input.say('रुको',false);input.say('रुको')
+assert.equal(phase,'Listening')
+mode='turns'
+desktop.speak('I will finish speaking first')
+assert.equal(tracks,0)
+playing()
+desktop.destroy()
+await new Promise(resolve=>setTimeout(resolve,210))
+assert.equal(tracks,0)
+console.log('PASS laptop echo guard, stale recognizer, spoken cut-in and turn-taking mode')

@@ -19,6 +19,27 @@ export function playbackEcho(transcript,line,lang){
  })
 }
 
+// On speakers the recognizer often paraphrases the TTS, particularly prices
+// and Indian names. Require positive evidence of a user turn, not just a
+// transcript which failed the exact echo test.
+function speakerTurn(text,line,lang,final){
+ const tokens=words(text), heard=tokens.join(' ')
+ if(!tokens.length)return false
+ const reference=words(line+' '+pronounce(line,lang))
+ const fresh=word=>!reference.includes(word)
+ const wake=heard.match(/^(?:hey )?(genie|jini|jeeni|ruko|ruk|wait|stop|pause|hold on|bas karo|no wait)\b/)
+ if(wake&&wake[1].split(' ').some(fresh))return true
+ if(playbackEcho(text,line,lang))return false
+ const novel=tokens.filter(w=>fresh(w)&&w.length>1&&!/^#?\d+$/.test(w))
+ const cue=novel.some(w=>/^(?:show|suggest|recommend|want|prefer|give|tell|change|switch|instead|actually|another|different|skip|cheaper|cheapest|faster|fastest|compare|why|which|keemat|kimat|price|kitna|kitni|kitne|kaunsa|kaun|kyu|kyun|dikhao|batao|mujhe|chahiye|nahi|mat|hatao|badlo|sasta|sasti|add|remove|cancel|repeat|jodo|daalo|without|option|checkout)$/.test(w))
+ const overlap=tokens.filter(w=>!fresh(w)).length/tokens.length
+ if(overlap>=0.5&&!cue)return false
+ if(cue&&novel.length>=2&&overlap<0.5)return true
+ if(!final)return false
+ return cue&&(tokens.length===1||novel.length>=2||/^(?:add|remove|option|repeat|change|show)\b/.test(heard)&&fresh(tokens[0]))
+  ||novel.length>=3&&overlap<0.2&&/\b(?:i|we|me|how|can|could|what|is|kya|hai|karo|karna|bolo|kuch)\b/.test(heard)
+}
+
 const help={
  'not-allowed':'Allow microphone access in Chrome and phone settings.',
  'service-not-allowed':'Speech recognition is blocked. Check device speech settings.',
@@ -29,7 +50,7 @@ const help={
 
 // Exactly one recognizer owns input. An interim result may stop playback,
 // but only a final result can start a commerce turn.
-export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,phase,partial,submit,problem,review,now=Date.now}){
+export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,phase,partial,submit,problem,review,outputMode=()=>"open",now=Date.now}){
  let mic=null,closed=false,paused=false,pending=false,empty=0
  let retry,opening,watch,playing=false,revision=0,echo='',until=0,handOff=false
  let failures=0,limited=false
@@ -51,7 +72,7 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
  function finishReview(){destroy();review()}
  function listen(){
   clearTimeout(retry)
-  if(!active()||(pending&&!playing)||mic||(playing&&limited))return
+  if(!active()||(pending&&!playing)||mic||(playing&&(limited||outputMode()==='turns')))return
   if(!playing)phase('Opening mic')
   let v
   const current=()=>active()&&mic===v
@@ -78,7 +99,9 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
     const result=list.find(r=>r.isFinal)||list.at(-1)
     const text=result?.[0]?.transcript?.trim()
     if(!text)return
-    if((playing||now()<until)&&playbackEcho(text,echo,locale()))return
+    if(playing&&outputMode()==='speaker'){
+     if(!speakerTurn(text,echo,locale(),result.isFinal!==false))return
+    }else if((playing||now()<until)&&playbackEcho(text,echo,locale()))return
     if(playing){handOff=false;cut();phase('Listening')}
     failures=0;empty=0;partial(text)
     if(result.isFinal===false)return
@@ -113,10 +136,16 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
    if(!active()||id!==revision)return
    revision++;clearTimeout(watch);playing=false;until=now()+750
    if(handOff)return finishReview()
+   // Invalidate the recognizer that heard playback, including any late
+   // finals queued by the browser. Let the room go quiet before reopening.
+   if(outputMode()!=='open'){
+    release();phase('Opening mic')
+    retry=setTimeout(listen,180);return
+   }
    if(mic)phase('Listening')
    else listen()
   }
-  watch=setTimeout(()=>{if(id===revision){stop();next()}},30000)
+  watch=setTimeout(()=>{if(id===revision){stop();next()}},Math.max(30000,Math.min(90000,line.length*125)))
   try{play(line,locale(),next,next)}catch{next()}
   // Start recognition while playback is loading. Keep it open across the
   // boundary so the first word of an interruption isn't lost to a restart.
@@ -131,7 +160,7 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
   else listen()
  }
  return {listen,speak,run,interrupt,pause,destroy,restart(){
-  if(active()&&!pending){release();listen()}
+  if(active()&&!pending){release();limited=false;if(playing)phase('Speaking');listen()}
  },resume(){
   if(closed||pending){if(pending)problem('Waiting for your previous request.');return}
   paused=false;limited=false;empty=failures=0;problem('')

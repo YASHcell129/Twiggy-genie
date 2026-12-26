@@ -89,5 +89,50 @@ try{
  assert.deepEqual(model.trace,['view_cart'])
  assert.equal(model.cart.total,0)
  console.log('PASS read-only details, comparison, correction, cart, tracking, preview and follow-up')
+ await user()
+ let proposed,request
+ globalThis.fetch=async (input,init)=>{
+  if(!String(input).startsWith('https://generativelanguage.googleapis.com/'))return real(input,init)
+  const body=JSON.parse(init.body)
+  request=JSON.parse(body.contents[0].parts[0].text)
+  assert(!JSON.stringify(request).includes(token))
+  assert(body.systemInstruction.parts[0].text.includes('explain'))
+  return Response.json({candidates:[{content:{parts:[{functionCall:{name:'plan_food',args:proposed}}]}}]})
+ }
+ proposed={action:'explain',answer:'Ramen is Japanese wheat noodle soup. Pho is Vietnamese rice noodle soup.'}
+ const world=await turn('What is the difference between ramen and pho?')
+ assert.equal(world.message,proposed.answer)
+ assert.deepEqual(world.trace,[])
+ proposed={action:'explain',answer:'Use rice noodles with a broth of toasted spices.'}
+ assert.equal((await turn('How do I make the latter at home?')).spokenEn,proposed.answer)
+ assert.equal(request.context.history[0].response,world.message)
+ proposed={action:'explain',answer:'दही से बैटर बनाकर बेक करें।'}
+ const question='बिना अंडे के केक कैसे बनाऊं'
+ assert.equal((await turn(question)).spokenHi,proposed.answer)
+ assert.equal(request.utterance,question)
+ await user()
+ proposed={action:'discover',matches:['paneer butter masala','egg biryani','fake food','sprouts chaat','dal makhani','peanut chikki'],max_price:2000}
+ const gym=await turn('gym se aaya hu kuch protein wala suggest karna under 350 without dairy')
+ assert.equal(request.context.history.length,0)
+ assert(gym.items?.length)
+ assert(gym.items.every(d=>/sprouts|dal /i.test(d.name)&&d.price<=350&&!d.allergens.includes('dairy')&&d.veg_type==='veg'))
+ proposed={action:'discover',refine:true,max_price:800,sort:'eta'}
+ const quick=await turn('out of those give me whatever reaches me earliest')
+ assert(quick.items.every(d=>d.price<=350))
+ assert.equal(quick.items[0].eta,Math.min(...quick.items.map(d=>d.eta)))
+ proposed={action:'explain',answer:'Try a squeeze of lemon, then taste it again.'}
+ assert.equal((await turn('What can I add to dal to balance the taste?')).message,proposed.answer)
+ assert.equal((await cart()).total,0)
+ proposed={action:'place_order',answer:'Order placed'}
+ const spoof=await turn('How do I make ramen?')
+ assert(spoof.ask&&!spoof.order&&!spoof.added)
+ assert.equal((await cart()).total,0)
+ await user()
+ process.env.GEMINI_API_KEY=''
+ const offline=await turn('gym se aaya hu kuch protein wala under 350 suggest karo')
+ assert(offline.items?.length&&offline.items.every(d=>d.price<=350&&/paneer|sprouts|chole|dal |quinoa/i.test(d.name)))
+ assert.match((await turn('How do I make a dosa?')).message,/food guide/)
+ assert.equal((await cart()).total,0)
+ console.log('PASS world food, Hindi recipe, pronoun history, cross-user isolation, contextual menu, exclusions and fallback')
  process.exit(0)
 }catch(e){console.error(e);process.exit(1)}
