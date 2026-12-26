@@ -1,43 +1,60 @@
-# Architecture and trade-offs
+# Twiggy Genie architecture
+
+Render runs a single Node.js process from `neon/server.mjs`. It bundles the React UI with esbuild and serves the site, application API and MCP endpoint over one origin. The root `server.mjs` is the local SQLite entry point.
+
+## Request flow
 
 ```mermaid
 flowchart TD
- Web[React app] --> Chat[Express /chat]
- Chat --> Client[MCP SDK client]
- Client --> MCP[Bearer-authenticated /mcp]
- Inspector[External clients] --> MCP
- MCP --> Commerce[Commerce functions]
- Web --> REST[Direct app routes]
- REST --> Commerce
- Commerce --> DB[(SQLite)]
- Commerce --> Catalog[JSON menu in memory]
- DB --> Events[Authenticated order events]
- Events --> Web
+  UI[React web and voice UI] -->|POST /chat| Genie[Genie in neon/chat.mjs]
+  Genie --> Rules[Intent rules and conversation state]
+  Rules -->|Complex requests| Planner[Gemini planner]
+  Planner -->|Proposed plan| Genie
+  Genie --> Client[MCP SDK client]
+  Client -->|Bearer| Tools[POST /mcp]
+  External[External MCP assistant] -->|Bearer| Tools
+  Tools -->|Zod schemas| Commerce[neon/commerce.mjs]
+  UI -->|App routes| API[Express handlers]
+  API --> Commerce
+  API -->|Read only directory| Menu[JSON catalogue]
+  Commerce --> Menu
+  Commerce --> DB[(Neon PostgreSQL)]
+  DB --> Events[Authenticated order events]
+  Events -->|SSE| UI
 ```
 
-## Data ownership
+The MCP server uses Streamable HTTP with JSON responses and no persistent transport session. Tool discovery exposes nine tools including add_bundle. Each request authenticates its bearer token. Tool handlers use the identity resolved by the server. A client cannot choose another user by supplying a user ID. Results include text and structuredContent. The application also has direct routes for clicks and profile management. See [tool examples](README.md#mcp-client-setup).
 
-- commerce.mjs opens DB_PATH or twiggy.db. users.id is a UUID. Email is unique. The legacy password field holds OTP_ONLY for new registrations. users.state stores JSON containing profile, cart, preview and order snapshots. Sessions map hashed bearer tokens to a user ID with a 24-hour expiry.
-- auth.mjs keeps pending registration data, OTP verification MACs, expiry and attempts in memory. OTPs last five minutes with five attempts. Restarting loses pending challenges. Email delivery uses SMTP. The web app uses an HTTP-only cookie. MCP requires a bearer credential. Test profiles create fresh users without an email challenge.
-- parties, shared_carts, shares and notices hold group, expense and notification records. Payment is a simulation. Chat state and recent exclusions are in process memory. Preference ranking uses delivered orders when enabled.
-- Restaurant and dish JSON files are parsed at startup. Dish restaurant_id joins restaurant id. The search layer drops restaurant descriptions, applies location, open flags, diet, allergens, price, spice and rating checks, then calculates prep plus travel at 20 km/h using straight-line distance. Missing coordinates use a city centroid. Delivery estimates are approximate. Dataset allergen labels are not real kitchen guarantees.
+## Ask, act and confirm
 
-## Agent and ordering
+1. Common commands and clear references use deterministic logic. The agent resolves “second wala” against recent choices. An ambiguous replacement requires clarification. A vague dinner request can get a recommendation without choosing a dish for the cart.
+2. Gemini can propose structured actions for harder requests. The planner receives limited context. Tool responses supply actual menu and pricing data. The planner has no authority to place an order. Chat streams words as NDJSON after processing. This is presentation streaming.
+3. The commerce layer removes restaurant descriptions, checks city, open flag, diet and allergen tags, and enforces basket budgets. Search also supports spice, rating and time filters. A restaurant directory can show browse-only items. All cart writes still require backend validation.
+4. The tightest supplied basket cap remains until the basket is cleared. Multi-item additions validate the resulting basket before saving. An unavailable dish can trigger a two-minute alternative offer. Acceptance rechecks matches and displays choices. Selecting an alternative is a separate step.
+5. preview_order generates a server-side UUID and stores the preview with pricing and a five-minute expiry in the user's state. A cart edit clears the preview even if the total is unchanged. place_order checks the ID, expiry, subtotal and coupon validity. A subtotal above ₹2,000 requires a second approval even if a coupon reduces the final total. Success consumes the preview. The ID ties placement to a preview. External clients must separately obtain human consent. Genie hands-free checkout hands off to the screen.
+6. Order placement saves the order, clears the basket, books group shares and schedules notices in one transaction. Cancellation is restricted to PLACED or ACCEPTED and voids the corresponding ledger entries.
 
-Common intents run in code. Optional Gemini function calling proposes a plan. The app invokes typed MCP tools with the current user's token. Direct UI routes reuse commerce logic. The web response streams NDJSON words after processing and shows actual tool names. It is not native model token streaming.
+## Production data model
 
-Ambiguous commands should ask for clarification. Named swaps match a cart line before searching. A cheaper or milder replacement must still fit the basket. Multiple matching cart lines require clarification. Selecting the new dish uses replace_id in the same cart update. Multi-item adds validate the whole resulting basket before saving.
+See [schema.sql](neon/schema.sql) for exact columns and constraints.
 
-Preview stores a per-user ID, expiry and total. Edits invalidate the preview. Placement checks the ID and expiry in code, repeats approval over ₹2000, consumes the preview, books shares, schedules alerts and saves the order in a transaction. Consent in third-party clients remains their responsibility.
+| Store | Keys and contents |
+|---|---|
+| users | Unique email, text ID, legacy password placeholder, JSONB state and bigint version. State contains profile, preferences, cart, preview and order snapshots. |
+| sessions | Hashed token, user foreign key and expiry. Sessions last 24 hours. |
+| parties and shared_carts | Expiring group records and a host-linked shared cart with split details. |
+| shares | Order ID, debtor and creditor user references and serialized ledger data. |
+| notices | User reference, optional order reference, due time, kind, text and seen flag. |
+| migrations | Initialization and import markers. |
+| Catalogue | JSON files in data/twiggy_genie_v1. Dish restaurant_id links to restaurant id. The directory projects approved fields only. |
 
-## Status updates
+The Gmail API sends six-digit email codes. Each challenge lasts five minutes and permits five attempts. A successful verification issues an HTTP-only web cookie. MCP requires a bearer token. POST /api/eval/token provisions a fresh synthetic profile without an email challenge for judging. Restrict it before general release.
 
-The simulator derives stage from elapsed order time at 15-second intervals. Cancellation is allowed only while placed or accepted. /order-events revalidates the session each second, emits changed snapshots and sends a heartbeat when idle. React updates the chat and tracker. /active-orders remains the fallback if streaming fails. The animated route is schematic, not GPS.
+## Trade-offs and failure modes
 
-## Operating limits
-
-Single-process SQLite keeps local setup simple and transactional. The JSON user state makes analytical queries and concurrent writers harder. A persistent disk is essential. Do not scale to multiple replicas without moving shared state, OTP challenges and conversation state to shared storage. An eventual migration can separate orders, lines, profiles and carts with foreign keys. It is not required by the contest.
-
-## Alternative consent
-
-When a search has no eligible match, commerce reports aggregate open-catalogue price floors. Genie retains only a short-lived proposal per user. A positive reply on the next turn rechecks availability through search_restaurants. The offer is consumed without any add or order action. A changed cart, profile or active preview invalidates it. Alternatives are ranked using dish terms and taste preferences. An empty result does not authorize a different city, quantity or higher budget.
+- PostgreSQL persists state through Render restarts. JSONB simplifies snapshot reads but complicates reporting and concurrent edits. A version-checked update rejects stale writes. The database pool uses one connection per transaction through AsyncLocalStorage. A conflict requires a refresh and retry.
+- Pending OTPs, conversation context, throttles and weather caches are process-local. Restarts can interrupt a conversation or require a new OTP. Multiple replicas would need shared storage for these and cross-instance coordination.
+- Menu data is static. ETA uses preparation time plus straight-line travel at 20 km/h, with a city-centre fallback. A basket uses the longest individual estimate plus five minutes per additional restaurant. Listed allergens cannot establish real kitchen safety.
+- The simulator advances every 15 seconds from placed through accepted, preparing, out for delivery and delivered. SSE sends changed order snapshots, with /active-orders as fallback. The map is schematic. Billing and settlement are simulations.
+- Voice recognition depends on browser support and microphone conditions. Echo filtering can miss short interruptions. Common commands work without Gemini. Broader food questions and generated voice depend on provider availability.
+- Local tests use SQLite. The production dialogue test substitutes a local commerce adapter. Neither replaces a PostgreSQL integration test. See [verification](README.md#verification) for the recorded evaluation and limitations.

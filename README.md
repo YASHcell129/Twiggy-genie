@@ -1,6 +1,26 @@
 # Twiggy Genie
 
-Order from a six-city demo menu through the Peach Kitchen web app or a Streamable HTTP MCP client. Delivery, settlement and payment are simulated. No real payment is collected.
+[Live demo](https://twiggy-genie-7ck9.onrender.com/) · [Create a test account](https://twiggy-genie-7ck9.onrender.com/kitchen.html?join=1) · [Architecture](ARCHITECTURE.md) · [Evaluation output](results.txt)
+
+Twiggy Genie is a conversational food ordering demo for 120 restaurants and 3,000 dishes in six Indian cities. Genie and external MCP clients share a commerce backend. Payments, settlements and delivery are simulated.
+
+## Reviewer access and test logins
+
+- **Web** — Use the registration link above with an inbox you control and fictional profile details. Choose Bengaluru, vegetarian, peanut exclusion and ₹500. Enter the six-digit email code within five minutes. Returning users sign in with their email and a fresh OTP. There is no shared password. Check spam if needed. The free Render instance may need time to wake up.
+- **MCP** — No mailbox required. Use the disposable profile command below with the live base URL. Each call creates an isolated test account. Keep its token private. The web cookie and evaluator bearer token are separate.
+- **Local** — Run the terminal OTP setup below. A test email such as reviewer@example.com works in this mode. Read the code in your own terminal.
+- **Walkthrough** — Ask “Show spicy vegetarian food under ₹300 within 30 minutes, no peanuts.” Choose a result, review the cart and confirm the demo payment on screen. Try editing the cart after preview to see why a new preview is necessary.
+
+## Feature status
+
+| Area | Implementation and limits |
+|---|---|
+| Ordering | Search, menus, quantity changes, multi-item adds, swaps, preview, confirmation, tracking and early cancellation. |
+| Genie | English, Hindi and Hinglish. Local intent handling plus optional Gemini planning. Follow-ups and alternatives depend on recent context. |
+| Voice | Browser recognition, playback interruption and echo filtering. Optional Sarvam voice with device fallback. Device support varies. See [voice guide](TALK.md). |
+| Discovery | City and restaurant browsing, ratings, favourites, comparison, food memory, weather and meal suggestions. Full menus include browse-only items. |
+| Extras | Group carts, split ledger, notifications, simulated delivery map, mystery picks and date-limited coupons. |
+| Scope | Fixed catalogue and approximate ETAs. Confirm ingredients with the restaurant. No real kitchen inventory, payment capture or GPS. |
 
 ## Run locally
 
@@ -8,6 +28,8 @@ Use Node 24 and npm. From the repository root in PowerShell, run the following f
 
 ```powershell
 npm.cmd ci
+# Optional for provider configuration, only create if missing
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 $env:OTP_MODE = 'terminal'
 $env:DB_PATH = 'twiggy.db'
 npm.cmd start
@@ -21,13 +43,13 @@ Try Mumbai, veg, ₹3000. Ask for “ek masala dosa ek veg thali do paneer tikka
 
 ## MCP client setup
 
-Start the server first. In a second PowerShell window run the following with a disposable test account.
+Live Streamable HTTP endpoint: `https://twiggy-genie-7ck9.onrender.com/mcp`. Use POST via an MCP client. Opening this endpoint in the address bar does not test the protocol. For local testing start the server and change $base to http://localhost:3000. Run in PowerShell with a disposable account.
 
 ```powershell
-$base = 'http://localhost:3000'
+$base = 'https://twiggy-genie-7ck9.onrender.com'
 $body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 $auth = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType application/json -Body $body
-npx.cmd --yes @modelcontextprotocol/inspector@2.20.0 --cli "$base/mcp" --transport http --header "Authorization: Bearer $($auth.token)" --method tools/list
+npx.cmd --yes @modelcontextprotocol/inspector --cli "$base/mcp" --transport http --header "Authorization: Bearer $($auth.token)" --method tools/list
 ```
 
 POST /api/eval/token creates a fresh isolated test user on every call and returns a token field. Diet accepts veg, jain, eggetarian and nonveg. Use the same token for the entire sequence. Use an HTTPS public base URL for external evaluation. The MCP endpoint requires an Authorization header with Bearer followed by a space and the token. Avoid sharing the terminal or command output with credentials.
@@ -59,6 +81,11 @@ node conversation-test.mjs
 node waiter-test.mjs
 node multi-test.mjs
 node speech-test.mjs
+node voice-loop-test.mjs
+node voice-meaning-test.mjs --neon-dialogue
+node directory-test.mjs
+node festival-days-test.mjs
+node festival-test.mjs
 ```
 
 npm test uses an in-memory SQLite database. It prints failed sample IDs even if the command exits successfully. npm run eval uses BASE_URL or localhost:3000 and creates accounts and simulated orders on that server. Do not run it against personal data.
@@ -78,11 +105,23 @@ This is a single local run on Node 24 without Gemini or external speech calls. T
 
 ## Deployment
 
-Use one Node 24 process behind HTTPS with a persistent writable volume. Set DB_PATH to an absolute file on that volume. Build with npm ci and start with npm start. Use NODE_ENV=production and OTP_MODE=email. Keep keys in host settings. Allow streaming without proxy buffering on /order-events, /chat and /mcp. Test login in incognito, then run the Inspector sequence on the live URL. Keep the service available through 31 January per the brief. Before exposing it publicly, set appropriate request limits for the eval, chat and model routes, check allowed origins, verify backups and rotate any exposed credentials.
+Render runs one Node 24 service from the repository root. Build with `npm ci` and start with `node neon/server.mjs`. Startup bundles React with esbuild. Render supplies PORT. Production persistence uses Neon PostgreSQL. The root `npm start` command runs SQLite for local development.
+
+1. Create an empty Neon database. In a private .env configure DATABASE_URL. Initialize once with `node --env-file=.env neon/import.mjs --empty`. Skip this on an initialized database. See [Neon notes](neon/README.md).
+2. Configure Render environment variables using [.env.example](.env.example) as the key list. Set NODE_ENV=production, OTP_MODE=email and OTP_PROVIDER=gmail. Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER for an authorized sender with gmail.send access. Keep OAuth credentials private. The sender authorizes Gmail, customers use email codes.
+3. Optional services require GEMINI_API_KEY with GEMINI_MODEL and optionally GEMINI_FALLBACK_MODEL, and SARVAM_API_KEY for speech. Keep secrets out of Git and do not deploy terminal OTP. Preserve HTTPS and streaming for /order-events and /chat.
+4. Check the public landing page, OTP delivery and the authenticated MCP flow after deployment. Monitor uptime and provider quotas through 31 January. Before wider use restrict evaluator provisioning, rate-limit expensive endpoints and move ephemeral state into shared storage.
 
 ## AI usage log
 
-ChatGPT assisted with implementation, tests, documentation and debugging. The audit reproduced a wrong-item swap, corrected cart targeting, added live delivery events and checked the MCP contract locally. The developer should understand the code and record further changes and deployment verification.
+| Work | Assistance and checks |
+|---|---|
+| Commerce and MCP | ChatGPT assisted with backend, typed tool integration and tests for budget, allergy, confirmation and replay handling. |
+| Agent and voice | ChatGPT and Codex assisted with multilingual intent parsing, fallback design, playback filtering and regression cases. Browser callback tests simulate microphone events. |
+| UI and deployment | AI assistance covered React components, the directory, animations, Neon migration, Gmail configuration and deployment troubleshooting. |
+| Submission review | Codex compared documentation with source, ran local eval and guardrails, and checked live MCP discovery, search, menu and cart reads. Hidden judge results are unknown. |
+
+Runtime AI use is separate. Gemini proposes plans and answers food questions. Sarvam can synthesize speech. The recorded offline eval used neither provider.
 
 ## Alternative suggestions and outcome labels
 

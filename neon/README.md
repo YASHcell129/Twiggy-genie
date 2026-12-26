@@ -1,6 +1,6 @@
 # Twiggy Genie on Neon
 
-This is an additional server entry point for the existing Twiggy Genie checkout (9bf2cd5). Extract the neon directory into the project root. Keep the original source, data, package files and public directory. Use Node 24 from that root. Install pg with npm.cmd install pg and commit the resulting package.json and package-lock.json when ready. Keep .env, SQLite files, private backups and credentials out of Git.
+Run from the repository root with Node 24 and npm ci. The Neon backend uses the pg dependency in the root lockfile. Keep credentials and backups outside Git. See the [deployment instructions](../README.md#deployment).
 
 ## First migration
 
@@ -26,6 +26,6 @@ The old SQLite viewer and npm test use the original local backend. For PostgreSQ
 
 ## Hosting and recovery
 
-For Render use Node 24, build npm ci and start node neon/server.mjs. Set NODE_ENV=production, DATABASE_URL, OTP_MODE=email, BREVO_API_KEY and BREVO_SENDER (verified sender address) plus your rotated Gemini and Sarvam settings. Do not put secrets in source. Brevo uses HTTPS. In local email mode with no Brevo key, existing SMTP settings are used. Test real delivery before submitting. Recheck the public MCP URL, login, streaming and cold starts. Review rate limits before public launch.
+Render runs node neon/server.mjs with DATABASE_URL, NODE_ENV=production, OTP_MODE=email, OTP_PROVIDER=gmail and private Gmail sender credentials. See the root README for all variables. Verify fresh sign-in and MCP discovery after deployment.
 
 For local rollback, stop the new process and use npm.cmd start to return to the original SQLite version. Neon changes do not sync back to SQLite. Do not run both versions against live users. Keep a separate backup of Neon before future changes.
