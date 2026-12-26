@@ -3,6 +3,7 @@ import React,{useEffect,useRef} from 'react'
 export default function Meter({phase}){
  const root=useRef(null)
  useEffect(()=>{
+ if(navigator.maxTouchPoints>0||window.matchMedia?.('(pointer: coarse)')?.matches)return
  if(phase!=='Listening'||!navigator.mediaDevices?.getUserMedia||!window.AudioContext||matchMedia('(prefers-reduced-motion: reduce)').matches)return
  let stopped=false,stream,ctx,raf
  function clean(){
