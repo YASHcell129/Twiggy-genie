@@ -15,6 +15,8 @@ export function phrasing(raw){
   .replace(/\b(?:gol[ ]?gapp[ae]|golagappe|puchka|puchke|phuchka|gupchup|panipuri)\b/g,'pani puri')
   .replace(/\b(?:chowmein|chow mein)\b/g,'hakka noodles')
   .replace(/\b(?:panneer|panner|panir)\b/g,'paneer').replace(/\b(?:dhosha|dosha|dosaas?)\b/g,'dosa')
+  .replace(/\bpaneer (?:tika|teeka|tikkaa|tikka)\b/g,'paneer tikka')
+  .replace(/\b(?:sajest|sujest|sugest|sajjest|sajesht)\b/g,'suggest')
   .replace(/\b(?:moongphali|mungfali|moongfali|moongaphali|mungaphali)\b/g,'peanut')
   .replace(/\b(?:aadha ghanta|aadhe ghante|half an hour|half hour)\b/g,'30 minutes')
   .replace(/\b(?:mins?|minat|minute[s]?)\b/g,'minutes')

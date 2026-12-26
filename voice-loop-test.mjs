@@ -97,3 +97,34 @@ desktop.destroy()
 await new Promise(resolve=>setTimeout(resolve,210))
 assert.equal(tracks,0)
 console.log('PASS laptop echo guard, stale recognizer, spoken cut-in and turn-taking mode')
+
+const {menuSpeech}=await import('./voice-loop.mjs')
+const options=[{name:'Paneer Tikka Salad (Special)',price:338},{name:'Paneer Tikka Salad (Regular)',price:270}]
+for(const hi of [true,false]){
+ const line=menuSpeech(options,hi)
+ assert.equal(line.match(/Paneer Tikka Salad/g)?.length,1)
+ assert(line.includes('270'))
+ const multiple=menuSpeech([...options,{name:'Kadai Paneer',price:184}],hi)
+ assert.equal(multiple.match(/Paneer Tikka Salad/g)?.length,1)
+ assert(multiple.includes('3, Kadai Paneer'))
+}
+const phoneTurns=[]
+const phone=voiceLoop({Recognition,locale:()=>'hi-IN',outputMode:()=>'speaker',
+ play:(line,language,onend)=>{playing=onend},stop:()=>cuts++,phase:s=>phase=s,
+ partial:()=>{},problem:()=>{},submit:async t=>phoneTurns.push(t),review:()=>reviews++})
+phone.speak('मेन्यू में Paneer Tikka Salad है। 270 रुपये, करीब 33 मिनट। कार्ट में जोड़ूँ?')
+const mobile=input
+for(const phrase of ['first','one','1','पनीर टिक्का','paneer tika','option one','पनीर टिक्का सलाद','270 रुपए','cart mein jodu']){
+ mobile.say(phrase,false);mobile.say(phrase)
+ assert.equal(phase,'Speaking',phrase)
+}
+playing()
+await new Promise(resolve=>setTimeout(resolve,220))
+mobile.say('पहला वाला')
+assert.deepEqual(phoneTurns,[])
+input.say('पहला वाला')
+input.say('पहला वाला')
+await tick()
+assert.deepEqual(phoneTurns,['पहला वाला'])
+phone.destroy()
+console.log('PASS mobile playback fragments, one spoken name per dish, actual choice numbers and fresh selection')

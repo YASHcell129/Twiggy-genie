@@ -1,3 +1,4 @@
+import {mealContext,plainRecommendation,menuPhrase,voicePick} from './meal-context.mjs'
 import {intent,hinglish} from './speech.mjs'
 import {simpleSearch,readPlan} from './voice-meaning.mjs'
 import {plan} from './food-planner.mjs'
@@ -47,18 +48,26 @@ function constraints(q,a,allergies){
   max_spice:mild?2:spicy?undefined:positive(a.max_spice)}
 }
 
-async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,diverse,candidates}){
+async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,diverse,candidates,meal}){
  const matches=list(a.matches).filter(x=>names.includes(x))
  const query=matches.length?'':safeText(a.query).toLowerCase().slice(0,65)
  const refine=a.refine===true&&m.items.length>0
- const prior=refine?m.limits||{}:{}
+ const keepLimits=refine||a.mealPick||a.partial||a.pick
+ const prior=keepLimits?m.limits||{}:{}
  const {cap,...filters}=constraints(q,a,allergies)
- const qty=positive(a.quantity)??(refine?m.quantity:1)??1
- const limit=Math.min(s.profile.budget,s.cartLimit??Infinity,refine?m.limit??Infinity:Infinity,cap)
+ filters.veg||=!!prior.veg
+ filters.jain||=!!prior.jain
+ if(prior.max_eta)filters.max_eta=Math.min(prior.max_eta,filters.max_eta??Infinity)
+ if(!filters.min_spice&&!filters.max_spice){
+  if(prior.heat==='hot')filters.min_spice=4
+  if(prior.heat==='mild')filters.max_spice=2
+ }
+ const qty=meal?.quantity??positive(a.servings)??(meal?.clock?undefined:positive(a.quantity))??(refine?m.quantity:1)??1
+ const limit=Math.min(s.profile.budget,s.cartLimit??Infinity,keepLimits?m.limit??Infinity:Infinity,cap)
  const avoid=list(a.avoid)
  const none=()=>{Object.assign(m,{pool:null,items:[],detail:null,pick:null,swap:undefined})
   return reply(say('No match in your menu with those limits. Would you like a different dish?','In sharton mein match nahi mila. Koi doosri dish dekhein?'),{ask:true,spokenHi:'इन शर्तों में कोई डिश नहीं मिली। कुछ और देखें?'})}
- if(qty>100||limit<1||a.max_price===0||a.quantity===0)return none()
+ if(qty<1||qty>100||limit<1||a.max_price===0||a.quantity===0)return none()
  if(list(a.matches).length&&!matches.length&&!query)return none()
  const cart=await call('view_cart')
  const max_price=Math.floor((limit-cart.total)/qty)
@@ -73,7 +82,7 @@ async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,divers
   (!pool||pool.has(d.id))&&(!matches.length||matches.includes(entryName(d)))&&
   !avoid.some(t=>entryName(d).includes(t)||d.cuisine.toLowerCase().includes(t)))
  if(!rows.length)return none()
- const ranked=diverse(recommend(s,rows).ranked)
+ const ranked=diverse(recommend(s,rows,null,meal?.hour).ranked)
  const sort=['price','eta','rating'].includes(a.sort)?a.sort:null
  if(sort)ranked.sort((x,y)=>(x[sort]-y[sort])*(sort==='rating'?-1:1))
  else if(matches.length){
@@ -83,11 +92,15 @@ async function discover(a,{q,m,s,names,allergies,call,reply,say,recommend,divers
   for(const d of ranked){const n=entryName(d);(seen.has(n)?rest:unique).push(d);seen.add(n)}
   ranked.splice(0,ranked.length,...unique.sort((a,b)=>weight(a)-weight(b)),...rest)
  }
+ if(a.mealPick&&!sort){
+  ranked.sort((x,y)=>Number(meal.pattern.test(y.name))-Number(meal.pattern.test(x.name)))
+ }
  const items=ranked.slice(0,7)
  Object.assign(m,{items,pool:ranked,detail:null,pick:null,swap:undefined,quantity:qty,limit,
   topic:query||(refine?m.topic:undefined),avoid:[...new Set([...(m.avoid||[]),...filters.exclude])],
   limits:{...prior,veg:filters.veg||prior.veg,jain:filters.jain||prior.jain,max_eta:filters.max_eta||prior.max_eta,
    heat:filters.min_spice>=4?'hot':filters.max_spice<=2?'mild':prior.heat}})
+ if(a.mealPick||a.partial||a.pick)return voicePick({m,reply,say,meal:a.mealPick?meal:null,partial:a.partial})
  return reply(say('Here are the closest menu matches. Which would you like?','Ye options mile. Kaunsa pasand hai?'),{items,quantity:qty})
 }
 
@@ -98,19 +111,43 @@ export async function foodTurn(ctx){
  const {q,transcript,m,s,meta,names,allergies,reply,say,previousPick}=ctx
  if(/^(?:start over|reset preferences|reset suggestions|phir se shuru karo)$/.test(q))delete m.foodHistory
  if(control.test(q)||/^(?:a |some )?desserts?(?: (?:under|below|within) \d+)?$/.test(q))return
+ const meal=mealContext(q)
+ ctx.meal=meal
+ ctx.q=meal.clean
  const option=/#\d+|\b(?:option|number|choice) \d+/.test(q)
  const cooking=(knowledge.test(q)||knowledge.test(hinglish(transcript).toLowerCase()))&&!(/difference between|farak|fark/.test(q)&&option)
  const culinary=cooking||/\b(?:what is|what's|tell me about|what are|explain|kya hota|kya hoti|kaise banta|made of|vs|versus|which country|originated|what does|how to|how do|why does|what makes|kis se|kya dalta)\b/.test(q)
  if(m.foodHistory?.until<Date.now())delete m.foodHistory
  const context=m.foodHistory?.turns||[]
- const topic=names.find(n=>q.includes(n))||q.match(category)?.[0]
+ const phrase=menuPhrase(q,names)
+ const partial=phrase&&!names.includes(phrase)
+ const topic=phrase||names.find(n=>q.includes(n))||q.match(category)?.[0]
  const question=/^(?:what|why|how|which|can i|should|is|will|does|kya|if |agar )\b/.test(q)
  const direct=/\b(?:add|jodo|daalo|hatao|remove|replace|swap|increase|decrease|make it|set quantity|double|triple|badao|badhana|ghatao)\b/.test(q)
  const mood=localTaste(q,names)
- const v=intent(q)
+ const v=intent(meal.clean)
  const follow=/\b(?:these|those|of them|of the|among|out of|inme|inmein|inamen|isme|that|this|uski|iska|iski|it)\b/.test(q)
  if(!cooking){
   if(option||/^\d+ (?:wala|wali|one)\b/.test(q)||m.pendingList)return
+  if(!culinary&&partial&&!v.negative&&!/\b(?:remove|hatao|swap|replace|instead|compare|and|or|aur|plus|with|price|cost|kaise|ingredients|allerg\w*)\b/.test(q)){
+   const extra=meal.clean.replace(phrase,'').replace(/\b(?:show|me|mujhe|give|want|i|some|chahiye|dikhao|khana|hai|please|shaam|sham|raat|ko|rahe|abhi|gaye|add|karo|cart|mein|to|my|under|below|within|minutes|rupees|tak|ke|andar|budget|plates?|portions?|of|veg|jain)\b|[₹\d\s]/g,'')
+   if(!extra){
+    const amount=v.amount
+    delete m.foodHistory
+    return discover({query:phrase,sort:'price',servings:amount,partial:true},ctx)
+   }
+  }
+  // Never forward a spoken clock as the quantity of a cart change.
+  if(meal.clock&&direct&&!culinary){
+   if(topic&&!v.negative&&/\b(?:add|daalo|jodo)\b/.test(q)&&!/\b(?:and|aur|plus|remove|instead|swap|replace|hatao|except|without|bina)\b/.test(q)){
+    return discover({query:topic,servings:v.amount,partial:true},ctx)
+   }
+   return reply(say('Which dish and how many portions? Your cart is unchanged.', 'Kaunsi dish aur kitni plates? Cart wahi hai.'),{ask:true,spokenHi:'कौन सी डिश और कितनी प्लेट चाहिए? कार्ट में कोई बदलाव नहीं किया है।'})
+  }
+  if(!culinary&&meal.wants&&!topic&&!direct&&!v.negative&&(!follow||meal.explicit)&&plainRecommendation(meal)){
+   delete m.foodHistory
+   return discover({mealPick:true},ctx)
+  }
   if(m.items.length&&follow&&/\b(?:cost|price|allerg\w*|rating|cheapest|fastest|highest rated|spicy|how long|kitna|kitne|sabse sasta|sabse jaldi|keemat)\b/.test(q)&&!mood)return
   if(!question&&(direct||v.edit||v.add)&&!culinary&&!/\b(?:kaise|kyun|why|kya|should|how|can i|if i|agar)\b/.test(q))return
   if(/^(?:why this one|why did you pick|why this|which one is best|how much (?:can i still spend|is left|do i have left)|add it|ye wala|isko|aur options|haan yahi)$/.test(q))return
@@ -123,14 +160,14 @@ export async function foodTurn(ctx){
  const rest=q.replace(/\b(?:after|the|i|want|just|back|from|my|a|some|something|give|me|need|suggest|recommend|try|high|rich|with|show|options|in|under|below|within|rupees|minutes|veg|vegetarian|jain|gym|protein|protin|workout|muscle|post|halka|halki|light|kuch|khana|chahiye|wala|wali|se|aaya|aya|aayi|ayi|hu|hun|hoon|karna|karo|batao|dikhao|khaana|mujhe|mein|andar|ke|tak|please|healthy|spicy|mild|teekha|sa|bhai|meal|snack|breakfast|nashta|meetha|sweet)\b|\d+|[₹,.\s]/g,'')
  if(mood&&!culinary&&!rest&&!v.amount){
   delete m.foodHistory
-  return discover(mood,ctx)
+  return discover({...mood,pick:meal.choose},ctx)
  }
  // For open-ended cravings let the planner choose among dishes this
  // person can actually order. Use the same MCP response for ranking below.
  let menu=names
- const shopping=mood||/\b(?:suggest|something|recommend|want|craving|mood|khane|kuch|chahiye|dikhao|snack|dinner|lunch)\b/.test(q)
+ const shopping=meal.wants||mood||/\b(?:suggest|something|recommend|want|craving|mood|khane|kuch|chahiye|dikhao|snack|dinner|lunch)\b/.test(q)
  if(!culinary&&shopping&&process.env.GEMINI_API_KEY){
-  const {cap,...filters}=constraints(q,{},allergies)
+  const {cap,...filters}=constraints(meal.clean,{},allergies)
   const max_price=Math.min(cap,s.profile.budget,s.cartLimit??Infinity)
   if(max_price>0){
    ctx.candidates=(await ctx.call('search_restaurants',{...filters,max_price,all_matches:true})).items
@@ -141,7 +178,7 @@ export async function foodTurn(ctx){
    }
   }
  }
- const history={language:m.hi?'Hindi or Hinglish':'English',menu,allergen_codes:allergies,
+ const history={meal:meal.label,localHour:meal.hour,clockMentioned:meal.clock,language:m.hi?'Hindi or Hinglish':'English',menu,allergen_codes:allergies,
   recent:m.items.slice(0,7).map(d=>d.name),focus:m.items.findIndex(d=>d.id===(m.detail||previousPick))+1||undefined,
   history:context,topic:m.topic,budget:m.limit??s.profile.budget,limits:m.limits,avoid:m.skip?.slice(-8)}
  // A culinary follow-up uses the original script and a short, per-user
@@ -155,8 +192,12 @@ export async function foodTurn(ctx){
  if(!a.action){
   if(culinary||context.length&&!topic&&!mood)return sayBack(say('I couldn’t reach the food guide. I can still search the menu.','अभी रेसिपी और खाने की जानकारी नहीं मिल पा रही है। मैं मेन्यू में ढूँढ सकता हूँ।'),true)
   if((question||/\b(?:kya|how|why|if|agar|kaise)\b/.test(q))&&direct)return uncertain()
-  if(mood)a=mood
+  if(meal.wants&&(meal.explicit||mood)&&!topic&&!v.negative&&!direct&&!/\b(?:allerg\w*|intoleran\w*|vegan)\b/.test(q))a={action:'discover',mealPick:!mood,pick:true,...mood}
+  else if(mood)a=mood
   else return
+ }
+ if(a.action==='clarify'&&meal.wants&&!topic&&!culinary&&!direct&&!v.negative&&(!follow||meal.explicit)&&!/\b(?:allerg\w*|vegan|gluten|intoleran\w*)\b/.test(q)){
+  a={action:'discover',mealPick:!mood,pick:true,...mood}
  }
  if(['explain','clarify'].includes(a.action)){
   const text=safeText(a.answer)
@@ -172,6 +213,10 @@ export async function foodTurn(ctx){
    const relevant=proposed.filter(n=>mood.matches.includes(n))
    if(relevant.length)a={...a,matches:relevant}
    else if(!proposed.length&&!safeText(a.query))a={...a,matches:mood.matches}
+  }
+  if(!a.refine&&meal.wants&&(!follow||meal.explicit)&&!a.sort){
+   if(meal.explicit&&!topic&&!mood)a.mealPick=true
+   else if(meal.choose)a.pick=true
   }
   const result=await discover(a,ctx)
   if(result?.items)delete m.foodHistory

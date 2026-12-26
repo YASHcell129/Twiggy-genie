@@ -1,5 +1,5 @@
 import Meter from "./Meter.jsx"
-import {voiceLoop} from './voice-loop.mjs'
+import {voiceLoop,menuSpeech} from './voice-loop.mjs'
 import {hinglish,language,normalize} from './speech.mjs'
 import React,{useState,useLayoutEffect,useRef} from 'react'
 import {AudioLines,MicOff,Mic,PhoneOff} from 'lucide-react'
@@ -15,8 +15,7 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  const [phase,P]=useState('Starting'),[heard,H]=useState(''),[reply,R]=useState(''),[choices,C]=useState([]),[problem,E]=useState('')
  const [featured,feature]=useState(false)
  const inputLang=useRef('')
- const [mode,setMode]=useState(()=>
-  (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.userAgentData?.mobile?'open':'speaker'))
+ const [mode,setMode]=useState('speaker')
  const output=useRef(mode)
  const controls=useRef({})
  useLayoutEffect(()=>{
@@ -39,11 +38,9 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
  const d=list[0]
  const line=hi()?d.name+'। '+d.price+' रुपये, '+d.eta+' मिनट। कार्ट में जोड़ूँ?':
  'I’d pick '+d.name+'. '+d.price+' rupees, '+d.eta+' minutes. Want it?'
- speak(/why|kyu|kyon|क्यों/i.test(pick.request)?speakResult(pick):line,hinglish(pick.message));return
+ speak(pick.voicePick||/why|kyu|kyon|क्यों/i.test(pick.request)?speakResult(pick):line,hinglish(pick.message));return
  }
- const msg=list.slice(0,2).map((d,i)=>(i+1)+'. '+d.name.replace(/\s*\((?:regular|special)\)/ig,'')+', '+d.price+(hi()?' रुपये':' rupees')).join('. ')
- if(list.length===1){speak(msg+(hi()?'। इसे कार्ट में डालूँ?':'. Add this to your cart?'));return}
- speak(msg+(hi()?'। कौन सा नंबर?':'. Which number?'))
+ speak(menuSpeech(list,hi()))
  }
  async function process(raw){
  const q=clean(raw)
@@ -124,8 +121,8 @@ export default function GenieTalk({basket,lang,turn,close,review,total}){
   const next=e.target.value
   output.current=next;setMode(next);controls.current.restart()
  }}>
- <option value="speaker">Laptop speakers · Echo guard</option>
- <option value="open">Mobile / headphones · Open mic</option>
+ <option value="speaker">Phone / laptop · Echo guard</option>
+ <option value="open">Headphones · Open mic</option>
  <option value="turns">Listen after each reply</option>
  </select></label>
  <details className="micLanguage"><summary>Mic language</summary>

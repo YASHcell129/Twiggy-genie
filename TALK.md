@@ -4,24 +4,31 @@ Open the kitchen on HTTPS or localhost, choose Talk to Genie and allow microphon
 
 ## Listening modes
 
-- **Laptop speakers · Echo guard** is the desktop default. During a reply the recognizer looks for new request words, or an explicit interruption like “Ruko”. It ignores short, uncertain fragments and starts a fresh listener 180 ms after playback, discarding late results from the old one. Wait for green before giving a one-word selection.
-- **Mobile / headphones · Open mic** keeps the previous mobile behavior for flexible interruptions. One recognizer handles both playback and the next turn.
+- **Phone / laptop · Echo guard** is the default on both phones and computers. During a reply the recognizer looks for new request words, or an explicit interruption like “Ruko”. It ignores short, uncertain fragments and starts a fresh listener 180 ms after playback, discarding late results from the old one. Wait for green before giving a one-word selection.
+- **Headphones · Open mic** allows shorter interruptions when using headphones. One recognizer handles both playback and the next turn.
 - **Listen after each reply** keeps the microphone closed throughout playback, including when a device has strong speaker feedback. Interrupt is still available.
 
 ## Food questions
 
 Try “What’s the difference between ramen and pho?”, then “Can I make the latter without meat?” Try “बिना अंडे के केक कैसे बनाऊं?” and “Gym se aaya hu, kuch protein wala under 350 suggest karo.” Cooking answers are general suggestions. The menu has no exact nutrition or full ingredient data. Verify ingredients directly with the restaurant for allergies.
 
-The voice planner receives the original transcript, dish names and a short per-user context. The last three question and answer pairs can inform follow-ups for five minutes. Reset suggestions clears this context. A model response can explain or suggest a search, but only validated tool calls provide the actual choices and prices. The planner cannot submit orders. If Gemini is unavailable, common commands and several preference searches still work.
+Common mealtime requests use the stated time or the current time in India. Meal suitability is a ranking preference. Diet, allergens and the budget still filter the candidates. For less familiar requests the voice planner receives the original transcript, dish names and a short per-user context. The last three question and answer pairs can inform follow-ups for five minutes. Reset suggestions clears this context. A model response can explain or suggest a search, but only validated tool calls provide the actual choices and prices. The planner cannot submit orders. If Gemini is unavailable, common commands and several preference searches still work.
 
 ## Walkthrough
 
 Use a vegetarian Delhi test profile with a ₹500 budget. Prices and matches depend on the available catalogue.
 
-1. Ask “Could you show me paneer under five hundred?” The screen shows up to seven options at once and reads the first two.
+1. Ask “Could you show me paneer under five hundred?” The screen shows up to seven options at once and reads up to two distinct dish names using their on-screen numbers. If all results share the same name, Genie states the starting price once.
 2. While Genie speaks, ask “Doosre wale ki keemat kya hai?” Check that the cart stays empty.
 3. Say “Which of these is the cheapest?” Then “Add that one.” The server resolves the dish ID against the user's recent menu. Recheck the total.
 4. Try “Make it two” if the budget allows it. Ask “How much can I still spend?” and then “Checkout karo.” Review the order on screen. Voice cannot submit payment or cancel an order.
+
+### Mobile walkthrough
+
+1. Say “Paneer tikka”. If the closest item is Paneer Tikka Salad, listen for the full name and price once. Leave the phone silent through the reply. The cart should stay unchanged.
+2. When the indicator turns green, say “Mujhse kuch suggest karo shaam ke 9 baj rahe kuch accha khana hai”. Expect one dinner suggestion with a price and ETA. The clock time must never become a nine-portion request.
+3. Say “Kuch aur” for a different recommendation. Check the visible item before saying “haan” to add it. Payment always requires screen confirmation.
+4. In a fresh conversation try “Raat ke 9 baj rahe, 2 log hain, 600 ke andar kuch accha suggest karo”. Check the total for two portions against both limits. A lower profile budget still applies.
 
 ## Implementation and limitations
 

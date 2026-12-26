@@ -30,6 +30,10 @@ function speakerTurn(text,line,lang,final){
  const wake=heard.match(/^(?:hey )?(genie|jini|jeeni|ruko|ruk|wait|stop|pause|hold on|bas karo|no wait)\b/)
  if(wake&&wake[1].split(' ').some(fresh))return true
  if(playbackEcho(text,line,lang))return false
+ // Numbers, dish-name fragments and prices are often transcribed as
+ // plausible selections. Before a real turn starts, require a new intent.
+ if(/^(?:option |#)?\d+(?: wala| wali)?$/.test(heard)&&reference.some(w=>/^#?\d+$/.test(w)))return false
+ if(tokens.length===1&&/^(?:option|number|repeat|which|price|kya|want|add|checkout|aur)$/.test(heard))return false
  const novel=tokens.filter(w=>fresh(w)&&w.length>1&&!/^#?\d+$/.test(w))
  const cue=novel.some(w=>/^(?:show|suggest|recommend|want|prefer|give|tell|change|switch|instead|actually|another|different|skip|cheaper|cheapest|faster|fastest|compare|why|which|keemat|kimat|price|kitna|kitni|kitne|kaunsa|kaun|kyu|kyun|dikhao|batao|mujhe|chahiye|nahi|mat|hatao|badlo|sasta|sasti|add|remove|cancel|repeat|jodo|daalo|without|option|checkout)$/.test(w))
  const overlap=tokens.filter(w=>!fresh(w)).length/tokens.length
@@ -74,7 +78,7 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
   clearTimeout(retry)
   if(!active()||(pending&&!playing)||mic||(playing&&(limited||outputMode()==='turns')))return
   if(!playing)phase('Opening mic')
-  let v
+  let v,interrupted=false
   const current=()=>active()&&mic===v
   function fail(code){
    if(!current())return
@@ -99,10 +103,10 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
     const result=list.find(r=>r.isFinal)||list.at(-1)
     const text=result?.[0]?.transcript?.trim()
     if(!text)return
-    if(playing&&outputMode()==='speaker'){
+    if((playing||interrupted)&&outputMode()==='speaker'){
      if(!speakerTurn(text,echo,locale(),result.isFinal!==false))return
     }else if((playing||now()<until)&&playbackEcho(text,echo,locale()))return
-    if(playing){handOff=false;cut();phase('Listening')}
+    if(playing){interrupted=true;handOff=false;cut();phase('Listening')}
     failures=0;empty=0;partial(text)
     if(result.isFinal===false)return
     release()
@@ -139,6 +143,9 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
    // Invalidate the recognizer that heard playback, including any late
    // finals queued by the browser. Let the room go quiet before reopening.
    if(outputMode()!=='open'){
+    // A fresh recognizer never heard the list. Let the user answer
+    // immediately with a number, even if it appeared in the last reply.
+    until=0
     release();phase('Opening mic')
     retry=setTimeout(listen,180);return
    }
@@ -147,8 +154,7 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
   }
   watch=setTimeout(()=>{if(id===revision){stop();next()}},Math.max(30000,Math.min(90000,line.length*125)))
   try{play(line,locale(),next,next)}catch{next()}
-  // Start recognition while playback is loading. Keep it open across the
-  // boundary so the first word of an interruption isn't lost to a restart.
+  // Listen for interruptions while loading and playing the reply.
   if(active()&&playing){
    listen()
   }
@@ -167,4 +173,26 @@ export function voiceLoop({Recognition,locale,recognitionLang=locale,play,stop,p
   if(handOff)finishReview()
   else listen()
  }}
+}
+
+// Speak a dish only once even when several outlets have the same item.
+// The indices always refer to the unmodified list on screen.
+export function menuSpeech(list,hi){
+ const choices=[],seen=new Set()
+ for(const [i,d] of list.entries()){
+  const name=d.name.split(' (')[0]
+  if(seen.has(name))continue
+  seen.add(name)
+  choices.push({name,index:i+1,price:d.price})
+  if(choices.length===2)break
+ }
+ if(!choices.length)return ''
+ if(choices.length===1){
+  const name=choices[0].name
+  const price=Math.min(...list.map(d=>d.price))
+  if(list.length===1)return hi?name+'। '+price+' रुपये। इसे कार्ट में डालूँ?':name+', '+price+' rupees. Add this to your cart?'
+  return hi?name+' के विकल्प '+price+' रुपये से हैं। कौन सा लेना है?':name+' starts at '+price+' rupees. Which option would you like?'
+ }
+ const msg=choices.map(d=>(hi?'नंबर ':'Option ')+d.index+', '+d.name+', '+d.price+(hi?' रुपये':' rupees')).join('. ')
+ return msg+(hi?'। कौन सा पसंद है?':'. Which would you like?')
 }

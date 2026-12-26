@@ -72,6 +72,46 @@ try{
  assert((await turn('where is my food')).message.includes('No orders'))
  assert.equal(normalize(phrasing('मुझे ढाई सौ के अंदर पनीर दिखाओ')),'mujhe 250 ke andar paneer dikhao')
  await user()
+ for(const prompt of ['paneer tikka','पनीर टिका','panner teeka dikhao','add paneer tikka']){
+  const tikka=await turn(prompt)
+  assert(tikka.voicePick&&tikka.items.every(d=>/^Paneer Tikka Salad/.test(d.name)),tikka.message)
+  assert.equal(tikka.spokenEn.match(/Paneer Tikka Salad/g).length,1)
+  assert(!tikka.added)
+ }
+ assert.equal((await cart()).total,0)
+ const chosen=await turn('haan')
+ assert(chosen.added&&chosen.cart.items.length===1&&chosen.cart.items[0].quantity===1)
+ await user()
+ const dinner='mujhse kuch suggest karo shaam ke 9 baj rahe kuch accha khana hai'
+ for(const prompt of [dinner,'मुझे कुछ सजेस्ट करो शाम के नौ बज रहे हैं कुछ अच्छा खाना है','raat ke 9 baje kya khau','it is 9 pm, what should I eat?','9:15 pm suggest something tasty','I want something good for dinner']){
+  const r=await turn(prompt)
+  assert.equal(r.quantity,1,prompt)
+  assert.equal(r.mode,'local')
+  assert(r.recommended&&r.voicePick&&!r.added&&r.items?.length,prompt)
+  assert.match(r.spokenHi,/रात के खाने/)
+  assert.match(r.spokenEn,/dinner/)
+  assert(r.spokenHi.includes(r.items[0].name))
+ }
+ for(const prompt of ['raat ke 9 baj gaye hain khana nahi khaya, kya mangwau','mujhe bhook lagi hai kuch khilao','9 baj rahe paneer add karo']){
+  const pick=await turn(prompt)
+  assert(pick.voicePick&&!pick.added&&pick.quantity===1,prompt+' '+pick.message)
+ }
+ const servings=await turn('shaam ko 9 baje 2 paneer tikka add karo')
+ assert.equal(servings.quantity,2)
+ assert(!servings.added)
+ const breakfast=await turn('subah ke 8 baj rahe hai kuch accha khana hai')
+ assert.match(breakfast.spokenEn,/breakfast/)
+ const pair=await turn('raat ke 9 baj rahe 2 log hain 600 ke andar kuch accha suggest karo')
+ assert.equal(pair.quantity,2)
+ assert(pair.items.every(d=>d.price*2<=600))
+ const single=await turn('9 pm suggest something for dinner under 350')
+ assert(single.items.every(d=>d.price<=350))
+ const another=await turn('kuch aur')
+ assert(another.items[0].id!==single.items[0].id)
+ assert(another.items.every(d=>d.price<=350))
+ assert.equal((await cart()).total,0)
+ console.log('PASS partial menu name and confirmation, spoken clock, meal, quantity, budget and alternate')
+ await user()
  const real=globalThis.fetch
  let requests=0
  process.env.GEMINI_API_KEY='test-only';process.env.GEMINI_MODEL='test-planner'
